@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Filter, ChevronDown, Check, X } from 'lucide-react';
-import type { EquipmentItem, EquipmentCategory, EducationLevel, JHSSubject } from '../../types';
+import type { EquipmentItem, EducationLevel, JHSSubject } from '../../types';
 import { InventoryCard } from '../InventoryCard';
 import { ReservationModal } from '../ReservationModal';
 
@@ -10,7 +10,6 @@ interface ApparatusProps {
 }
 
 export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment }) => {
-  const [activeCategory, setActiveCategory] = useState<EquipmentCategory>('Equipment');
   const [selectedLevel, setSelectedLevel] = useState<EducationLevel>('JHS');
   const [selectedJhsSubject, setSelectedJhsSubject] = useState<JHSSubject>('Physics');
   const [searchQuery, setSearchQuery] = useState('');
@@ -20,7 +19,6 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const categories: EquipmentCategory[] = ['Equipment', 'Tools'];
   const subjects: JHSSubject[] = ['Physics', 'Biology', 'Chemistry'];
 
   // Handle clicking outside the custom dropdown to close it
@@ -35,11 +33,10 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   }, []);
 
   const filteredItems = equipment.filter((item) => {
-    const matchesCategory = item.category === activeCategory;
     const matchesLevel = item.level === selectedLevel;
     const matchesSubject = selectedLevel === 'JHS' ? item.jhsSubject === selectedJhsSubject : true;
     const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || item.id.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesLevel && matchesSubject && matchesSearch;
+    return matchesLevel && matchesSubject && matchesSearch;
   });
 
   const handleUpdateStock = (id: string, amount: number) => {
@@ -52,33 +49,10 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
     }));
   };
 
-  // Helper to find the index for the sliding tab animation
-  const activeCategoryIndex = categories.indexOf(activeCategory);
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
-                <div className="relative flex items-center p-1.5 bg-slate-200/50 dark:bg-slate-800/40 backdrop-blur-md rounded-2xl w-full md:w-auto overflow-hidden">
-          <div 
-            className="absolute top-1.5 bottom-1.5 w-[calc(25%-0.375rem)] bg-indigo-600 rounded-xl shadow-md shadow-indigo-500/25 transition-transform duration-300 ease-smooth"
-            style={{ transform: `translateX(${activeCategoryIndex * 100}%)` }}
-          />
-          
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={`relative z-10 flex-1 md:w-28 py-2 text-xs font-semibold transition-colors duration-300 ease-smooth ${
-                activeCategory === cat
-                  ? 'text-white'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
+      {/* Top Controls: Search Bar */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-end gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
         {/* Interactive Search Bar */}
         <div className="relative w-full md:w-72 group">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-500 transition-colors duration-300" />
@@ -105,7 +79,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
         
         {/* Animated JHS/SHS Toggle */}
         <div className="relative flex items-center bg-slate-100/50 dark:bg-slate-800/50 p-1 rounded-xl w-32">
-           <div 
+          <div 
             className={`absolute top-1 bottom-1 w-[calc(50%-0.25rem)] bg-white dark:bg-slate-700 rounded-lg shadow-sm transition-transform duration-300 ease-smooth ${
               selectedLevel === 'SHS' ? 'translate-x-full' : 'translate-x-0'
             }`}
@@ -171,8 +145,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
       </div>
 
       {/* Grid Display */}
-      {/* We use a key tied to filters so the staggered animation re-triggers cleanly when content changes */}
-      <div key={`${activeCategory}-${selectedLevel}-${selectedJhsSubject}-${searchQuery}`}>
+      <div key={`${selectedLevel}-${selectedJhsSubject}-${searchQuery}`}>
         {filteredItems.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filteredItems.map((item, index) => (
