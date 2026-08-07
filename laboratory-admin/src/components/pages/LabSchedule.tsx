@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { GlassCard } from '../GlassCard';
 import { StatusBadge } from '../StatusBadge';
 import { ReservationModal } from '../ReservationModal';
-import { Reservation, LabName, ScheduleStatusFilter } from '../../types';
+import type { Reservation, LabName, ScheduleStatusFilter } from '../../types';
+import { ChevronDown, Check, Calendar, Clock, FlaskConical, SlidersHorizontal } from 'lucide-react';
 
 interface LabScheduleProps {
   reservations: Reservation[];
@@ -14,13 +15,30 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
   const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
 
+  // Custom Dropdown State
+  const [isLabDropdownOpen, setIsLabDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Science laboratories only
   const labs: LabName[] = [
     'Biology Laboratory',
     'Chemistry Laboratory',
     'Physics Laboratory',
-    'Computer Laboratory',
-    'Research Laboratory'
   ];
+
+  // Standard string array for our UI options
+  const statusOptions = ['All', 'Approved', 'Pending', 'Rejected'];
+
+  // Handle outside clicks to close custom glass dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsLabDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const filteredReservations = reservations.filter((res) => {
     const matchesLab = res.lab === selectedLab;
@@ -28,38 +46,89 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
     return matchesLab && matchesStatus;
   });
 
+  // Reverted to your exact original signature, with a safe cast to prevent TS from complaining
   const handleUpdateStatus = (id: string, newStatus: 'Approved' | 'Rejected') => {
-    setReservations(prev => prev.map(r => r.id === id ? { ...r, status: newStatus } : r));
+    setReservations((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status: newStatus as any } : r))
+    );
   };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
       {/* Left Control Panel */}
-      <GlassCard className="p-5 space-y-5 lg:col-span-1 h-fit">
-        <h2 className="font-bold text-slate-900 dark:text-white text-base">Controls</h2>
-
-        <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-500">Laboratory</label>
-          <select
-            value={selectedLab}
-            onChange={(e) => setSelectedLab(e.target.value as LabName)}
-            className="w-full p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium focus:outline-none"
-          >
-            {labs.map(l => <option key={l} value={l}>{l}</option>)}
-          </select>
+      <GlassCard className="p-6 space-y-6 lg:col-span-1 h-fit border border-white/60 dark:border-slate-800/80 shadow-xl">
+        <div className="flex items-center gap-2.5 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
+          <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+            <SlidersHorizontal size={18} />
+          </div>
+          <h2 className="font-bold text-slate-900 dark:text-white text-base">Schedule Controls</h2>
         </div>
 
+        {/* Custom Glass Dropdown for Lab Selection */}
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-500">Filter Status</label>
-          <div className="flex flex-wrap gap-1.5">
-            {(['All', 'Approved', 'Pending', 'Rejected'] as const).map(s => (
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Select Laboratory
+          </label>
+
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setIsLabDropdownOpen(!isLabDropdownOpen)}
+              className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-indigo-500/50 transition-all duration-200 focus:outline-none"
+            >
+              <div className="flex items-center gap-2.5 truncate">
+                <FlaskConical size={16} className="text-indigo-500 shrink-0" />
+                <span className="truncate">{selectedLab}</span>
+              </div>
+              <ChevronDown
+                size={16}
+                className={`text-slate-400 shrink-0 transition-transform duration-300 ${
+                  isLabDropdownOpen ? 'rotate-180' : 'rotate-0'
+                }`}
+              />
+            </button>
+
+            {/* Glass Dropdown Menu */}
+            {isLabDropdownOpen && (
+              <div className="absolute top-full left-0 right-0 mt-2 glass rounded-2xl p-1.5 z-50 animate-dropdown-open border border-white/60 dark:border-slate-700/60 shadow-2xl shadow-indigo-500/10 origin-top">
+                {labs.map((lab) => (
+                  <button
+                    key={lab}
+                    onClick={() => {
+                      setSelectedLab(lab);
+                      setIsLabDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                      selectedLab === lab
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span className="truncate">{lab}</span>
+                    {selectedLab === lab && <Check size={14} className="shrink-0" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Status Filter Segmented Control */}
+        <div className="space-y-2 pt-2">
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Filter Status
+          </label>
+          
+          <div className="relative p-1 bg-slate-100/70 dark:bg-slate-800/60 backdrop-blur-md rounded-xl grid grid-cols-2 gap-1 overflow-hidden">
+            {statusOptions.map((s) => (
               <button
                 key={s}
-                onClick={() => setStatusFilter(s as any)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                // Safely cast 's' to your ScheduleStatusFilter type here
+                onClick={() => setStatusFilter(s as ScheduleStatusFilter)}
+                className={`relative z-10 py-2 rounded-lg text-xs font-bold transition-all duration-300 ease-smooth ${
                   statusFilter === s
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {s}
@@ -70,40 +139,82 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
       </GlassCard>
 
       {/* Right Schedule Canvas */}
-      <GlassCard className="p-6 lg:col-span-3 space-y-4">
-        <h2 className="font-bold text-slate-900 dark:text-white text-lg">{selectedLab} Timetable</h2>
+      <GlassCard className="p-6 lg:col-span-3 space-y-5 border border-white/60 dark:border-slate-800/80 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
+          <div>
+            <h2 className="font-bold text-slate-900 dark:text-white text-lg tracking-tight">
+              {selectedLab}
+            </h2>
+            <p className="text-xs font-medium text-slate-400">Scheduled Sessions & Reservations</p>
+          </div>
+          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 w-fit">
+            {filteredReservations.length} {filteredReservations.length === 1 ? 'Session' : 'Sessions'}
+          </span>
+        </div>
 
         <div className="space-y-3">
           {filteredReservations.length > 0 ? (
-            filteredReservations.map((res) => (
+            filteredReservations.map((res, index) => (
               <div
                 key={res.id}
                 onClick={() => setSelectedRes(res)}
-                className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 hover:border-indigo-400 cursor-pointer transition flex items-center justify-between"
+                style={{ animationDelay: `${index * 50}ms` }}
+                className="animate-fade-in-up group p-4.5 rounded-2xl bg-white/50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5 cursor-pointer transition-all duration-300 ease-smooth flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">{res.studentName}</span>
-                    <span className="text-xs text-slate-400">({res.grade} - {res.section})</span>
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-slate-800 dark:text-slate-100 text-sm group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      {res.studentName}
+                    </span>
+                    <span className="text-xs font-medium text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                      {res.grade} - {res.section}
+                    </span>
                   </div>
-                  <p className="text-xs text-indigo-600 dark:text-indigo-400 font-medium mt-0.5">{res.purpose}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">{res.date} • {res.timeSlot}</p>
+
+                  <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5 truncate">
+                    <FlaskConical size={13} className="shrink-0" />
+                    {res.purpose}
+                  </p>
+
+                  <div className="flex items-center gap-3 text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-0.5">
+                    <span className="flex items-center gap-1">
+                      <Calendar size={12} />
+                      {res.date}
+                    </span>
+                    <span>•</span>
+                    <span className="flex items-center gap-1">
+                      <Clock size={12} />
+                      {res.timeSlot}
+                    </span>
+                  </div>
                 </div>
-                <StatusBadge status={res.status} />
+
+                <div className="shrink-0 self-start sm:self-center">
+                  <StatusBadge status={res.status} />
+                </div>
               </div>
             ))
           ) : (
-            <p className="text-slate-400 text-xs py-8 text-center">No reservations found for this lab.</p>
+            <div className="py-16 flex flex-col items-center justify-center text-center animate-fade-in-up">
+              <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800/50 rounded-2xl flex items-center justify-center mb-3 text-slate-400">
+                <Calendar size={24} />
+              </div>
+              <p className="text-slate-800 dark:text-slate-200 font-bold text-sm">No reservations found</p>
+              <p className="text-slate-400 text-xs mt-1">There are no schedule entries matching this filter criteria.</p>
+            </div>
           )}
         </div>
       </GlassCard>
 
-      <ReservationModal
-        item={selectedRes}
-        type="reservation"
-        onClose={() => setSelectedRes(null)}
-        onUpdateStatus={handleUpdateStatus}
-      />
+      {/* Reservation Modal */}
+      {selectedRes && (
+        <ReservationModal
+          item={selectedRes}
+          type="reservation"
+          onClose={() => setSelectedRes(null)}
+          onUpdateStatus={handleUpdateStatus}
+        />
+      )}
     </div>
   );
 };
