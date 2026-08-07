@@ -1,6 +1,6 @@
 import React from 'react';
-import { X, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
-import { EquipmentItem, Reservation } from '../types';
+import { X, CheckCircle, XCircle } from 'lucide-react';
+import type { EquipmentItem, Reservation } from '../types';
 
 interface ReservationModalProps {
   item: EquipmentItem | Reservation | null;

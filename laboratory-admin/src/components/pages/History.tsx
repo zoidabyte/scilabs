@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { GlassCard } from '../components/GlassCard';
-import { StatusBadge } from '../components/StatusBadge';
-import { HistoryRecord } from '../types';
+import { GlassCard } from '../GlassCard';
+import { StatusBadge } from '../StatusBadge';
+import type { HistoryRecord } from '../../types';
 
 interface HistoryProps {
   history: HistoryRecord[];

@@ -13,7 +13,7 @@ export function App() {
   // Interactive Mock States
   const [equipment, setEquipment] = useState(initialEquipment);
   const [reservations, setReservations] = useState(initialReservations);
-  const [history, setHistory] = useState(initialHistory); // <-- ADDED: Created history state
+  const [history] = useState(initialHistory);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;

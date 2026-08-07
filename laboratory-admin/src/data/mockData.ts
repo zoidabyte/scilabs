@@ -1,4 +1,4 @@
-import { EquipmentItem, Reservation, HistoryRecord } from '../types';
+import type { EquipmentItem, Reservation, HistoryRecord } from '../types';
 
 export const initialEquipment: EquipmentItem[] = [
   { id: 'EQ-LP01', name: 'Laptop', category: 'Equipment', level: 'SHS', available: 46, total: 46, condition: 'Good', maintenanceDate: '2026-07-15' },

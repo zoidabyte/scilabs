@@ -1,7 +1,7 @@
 import React from 'react';
 import { GlassCard } from './GlassCard';
 import { StatusBadge } from './StatusBadge';
-import { EquipmentItem } from '../types';
+import type { EquipmentItem } from '../types';
 import { Box } from 'lucide-react';
 
 interface InventoryCardProps {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { LayoutGrid, Calendar, History, Settings, Terminal } from 'lucide-react';
-import { NavPage } from '../types';
+import type { NavPage } from '../types';
 
 interface SidebarProps {
   activePage: NavPage;

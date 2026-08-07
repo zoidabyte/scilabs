@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Search, Filter } from 'lucide-react';
-import { EquipmentItem, EquipmentCategory, EducationLevel, JHSSubject } from '../types';
-import { InventoryCard } from '../components/InventoryCard';
-import { ReservationModal } from '../components/ReservationModal';
+import type { EquipmentItem, EquipmentCategory, EducationLevel, JHSSubject } from '../../types';
+import { InventoryCard } from '../InventoryCard';
+import { ReservationModal } from '../ReservationModal';
 
 interface ApparatusProps {
   equipment: EquipmentItem[];
