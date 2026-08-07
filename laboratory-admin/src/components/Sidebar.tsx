@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutGrid, Calendar, History, Settings, Terminal } from 'lucide-react';
+import { LayoutGrid, Calendar, History, Settings, FlaskConical } from 'lucide-react';
 import type { NavPage } from '../types';
 
 interface SidebarProps {
@@ -16,16 +16,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) =
   ];
 
   return (
-    <aside className="w-64 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col justify-between h-screen sticky top-0 p-4">
+    <aside className="w-64 glass border-r border-slate-200/50 dark:border-slate-800/50 flex flex-col justify-between h-screen sticky top-0 p-4 z-20">
       <div>
-        {/* Header Section */}
-        <div className="flex items-center gap-3 px-3 py-4 mb-6 border-b border-slate-100 dark:border-slate-800">
-          <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-indigo-500/20 shadow-lg">
-            <Terminal size={22} />
+        {/* Brand Header */}
+        <div className="flex items-center gap-3 px-3 py-4 mb-6 border-b border-slate-200/60 dark:border-slate-800/60">
+          <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-500/25 ring-1 ring-white/20">
+            <FlaskConical size={22} />
           </div>
           <div>
-            <h1 className="font-bold text-slate-900 dark:text-white text-sm leading-tight">Pascian TLE-ICT</h1>
-            <p className="text-[11px] font-medium tracking-wider text-indigo-600 dark:text-indigo-400 uppercase">System Terminal</p>
+            <h1 className="font-bold text-slate-900 dark:text-white text-base tracking-tight leading-tight">Science</h1>
+            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 tracking-wide">Laboratories</p>
           </div>
         </div>
 
@@ -38,18 +38,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) =
               <button
                 key={item.id}
                 onClick={() => setActivePage(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
+                className={`group w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ease-smooth ${
                   isActive
-                    ? 'bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Icon size={18} className={isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500'} />
+                  <Icon 
+                    size={18} 
+                    className={`transition-transform duration-200 group-hover:scale-110 ${
+                      isActive ? 'text-white' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
+                    }`} 
+                  />
                   <span>{item.label}</span>
                 </div>
                 {isActive && (
-                  <span className="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400 shadow-indigo-500 shadow-sm" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-white shadow-sm" />
                 )}
               </button>
             );
@@ -57,9 +62,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) =
         </nav>
       </div>
 
-      <div className="px-3 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-        <p className="font-semibold text-slate-700 dark:text-slate-300">Lab Admin v1.0</p>
-        <p>Pascian Department System</p>
+      {/* Footer - Developed by @zoidabyte */}
+      <div className="px-3.5 py-3 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-800/60 backdrop-blur-sm text-xs transition-all duration-200">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">Developed by</p>
+        <a 
+          href="https://github.com/zoidabyte"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-bold text-slate-800 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors duration-200 block mt-0.5 tracking-tight"
+        >
+          @zoidabyte
+        </a>
       </div>
     </aside>
   );

@@ -5,20 +5,22 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
-  let styles = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+  let styles = 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20';
 
-  if (['Approved', 'Available', 'Good', 'Already Done'].includes(status)) {
-    styles = 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200/50 dark:border-emerald-800/50';
-  } else if (['Pending', 'Fair', 'Needs Maintenance'].includes(status)) {
-    styles = 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200/50 dark:border-amber-800/50';
-  } else if (['Rejected', 'Out of Order', 'Ongoing'].includes(status)) {
-    styles = status === 'Ongoing' 
-      ? 'bg-indigo-100/80 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50'
-      : 'bg-rose-100/80 text-rose-800 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200/50 dark:border-rose-800/50';
+  const statusUpper = status.toUpperCase();
+
+  if (['APPROVED', 'AVAILABLE', 'GOOD', 'ALREADY DONE'].includes(statusUpper)) {
+    styles = 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 shadow-xs shadow-emerald-500/5';
+  } else if (['PENDING', 'FAIR', 'NEEDS MAINTENANCE', 'MAINTENANCE'].includes(statusUpper)) {
+    styles = 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25 shadow-xs shadow-amber-500/5';
+  } else if (['ONGOING', 'IN USE'].includes(statusUpper)) {
+    styles = 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25 shadow-xs shadow-indigo-500/5';
+  } else if (['REJECTED', 'OUT OF ORDER', 'OUT OF STOCK'].includes(statusUpper)) {
+    styles = 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25 shadow-xs shadow-rose-500/5';
   }
 
   return (
-    <span className={`px-2.5 py-1 rounded-full text-xs font-semibold tracking-wide uppercase ${styles}`}>
+    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase backdrop-blur-md border transition-all duration-200 ${styles}`}>
       {status}
     </span>
   );
