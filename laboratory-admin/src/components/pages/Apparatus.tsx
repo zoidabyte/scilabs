@@ -51,101 +51,102 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
 
   return (
     <div className="space-y-6">
-      {/* Top Controls: Search Bar */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-end gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
-        {/* Interactive Search Bar */}
-        <div className="relative w-full md:w-72 group">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-500 transition-colors duration-300" />
+      {/* Upper Control Bar: Prominent Filter Controls & Search */}
+      <div className="relative z-30 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
+        
+        {/* Enlarged Filter Bar */}
+        <div className="inline-flex items-center gap-4 glass px-4 py-2.5 rounded-2xl shadow-sm">
+          
+          {/* Bigger JHS/SHS Toggle */}
+          <div className="relative flex items-center bg-slate-100/50 dark:bg-slate-800/50 p-1.5 rounded-xl w-40">
+            <div 
+              className={`absolute top-1.5 bottom-1.5 w-[calc(50%-0.375rem)] bg-white dark:bg-slate-700 rounded-lg shadow-sm transition-transform duration-300 ease-smooth ${
+                selectedLevel === 'SHS' ? 'translate-x-full' : 'translate-x-0'
+              }`}
+            />
+            <button
+              onClick={() => setSelectedLevel('JHS')}
+              className={`relative z-10 flex-1 py-2 text-sm font-bold transition-colors duration-300 ${
+                selectedLevel === 'JHS' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              JHS
+            </button>
+            <button
+              onClick={() => setSelectedLevel('SHS')}
+              className={`relative z-10 flex-1 py-2 text-sm font-bold transition-colors duration-300 ${
+                selectedLevel === 'SHS' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              SHS
+            </button>
+          </div>
+
+          {/* Subject Dropdown */}
+          {selectedLevel === 'JHS' && (
+            <>
+              <div className="w-px h-7 bg-slate-200 dark:bg-slate-800" />
+              
+              <div className="relative z-50" ref={dropdownRef}>
+                <button
+                  onClick={() => setIsSubjectDropdownOpen(!isSubjectDropdownOpen)}
+                  className="flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 transition-colors duration-200"
+                >
+                  <Filter size={16} className="text-indigo-500" />
+                  {selectedJhsSubject}
+                  <ChevronDown size={16} className={`text-slate-400 transition-transform duration-300 ${isSubjectDropdownOpen ? 'rotate-180' : 'rotate-0'}`} />
+                </button>
+
+                {/* Dropdown Menu - Higher Z-Index Layering */}
+                {isSubjectDropdownOpen && (
+                  <div className="absolute top-full left-0 mt-2 w-52 glass rounded-xl p-2 z-50 shadow-2xl border border-slate-200/50 dark:border-slate-700/50 animate-dropdown-open origin-top">
+                    {subjects.map((subject) => (
+                      <button
+                        key={subject}
+                        onClick={() => {
+                          setSelectedJhsSubject(subject);
+                          setIsSubjectDropdownOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ${
+                          selectedJhsSubject === subject 
+                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400' 
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                        }`}
+                      >
+                        {subject}
+                        {selectedJhsSubject === subject && <Check size={16} className="text-indigo-600 dark:text-indigo-400" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Search Bar */}
+        <div className="relative w-full md:w-80 group">
+          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-500 transition-colors duration-300" />
           <input
             type="text"
             placeholder="Search apparatus..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-10 py-2.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-300 shadow-sm"
+            className="w-full pl-11 pr-10 py-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-300 shadow-sm"
           />
           {searchQuery && (
             <button 
               onClick={() => setSearchQuery('')} 
               className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Filter Bar: Level & Custom Subject Dropdown */}
-      <div className="inline-flex flex-wrap items-center gap-3 glass px-3 py-2 rounded-2xl">
-        
-        {/* Animated JHS/SHS Toggle */}
-        <div className="relative flex items-center bg-slate-100/50 dark:bg-slate-800/50 p-1 rounded-xl w-32">
-          <div 
-            className={`absolute top-1 bottom-1 w-[calc(50%-0.25rem)] bg-white dark:bg-slate-700 rounded-lg shadow-sm transition-transform duration-300 ease-smooth ${
-              selectedLevel === 'SHS' ? 'translate-x-full' : 'translate-x-0'
-            }`}
-          />
-          <button
-            onClick={() => setSelectedLevel('JHS')}
-            className={`relative z-10 flex-1 py-1.5 text-xs font-bold transition-colors duration-300 ${
-              selectedLevel === 'JHS' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            JHS
-          </button>
-          <button
-            onClick={() => setSelectedLevel('SHS')}
-            className={`relative z-10 flex-1 py-1.5 text-xs font-bold transition-colors duration-300 ${
-              selectedLevel === 'SHS' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            SHS
-          </button>
-        </div>
-
-        {/* Custom Subject Dropdown (Only shows if JHS) */}
-        {selectedLevel === 'JHS' && (
-          <>
-            <div className="w-px h-6 bg-slate-200 dark:bg-slate-800 mx-1" />
-            
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setIsSubjectDropdownOpen(!isSubjectDropdownOpen)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors duration-200"
-              >
-                <Filter size={14} className="text-indigo-500" />
-                {selectedJhsSubject}
-                <ChevronDown size={14} className={`text-slate-400 transition-transform duration-300 ${isSubjectDropdownOpen ? 'rotate-180' : 'rotate-0'}`} />
-              </button>
-
-              {/* Dropdown Menu Portal */}
-              {isSubjectDropdownOpen && (
-                <div className="absolute top-full left-0 mt-2 w-48 glass rounded-xl p-1.5 z-50 animate-dropdown-open origin-top">
-                  {subjects.map((subject) => (
-                    <button
-                      key={subject}
-                      onClick={() => {
-                        setSelectedJhsSubject(subject);
-                        setIsSubjectDropdownOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 ${
-                        selectedJhsSubject === subject 
-                          ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400' 
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                      }`}
-                    >
-                      {subject}
-                      {selectedJhsSubject === subject && <Check size={14} className="text-indigo-600 dark:text-indigo-400" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-
       {/* Grid Display */}
-      <div key={`${selectedLevel}-${selectedJhsSubject}-${searchQuery}`}>
+      <div key={`${selectedLevel}-${selectedJhsSubject}-${searchQuery}`} className="relative z-10">
         {filteredItems.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {filteredItems.map((item, index) => (

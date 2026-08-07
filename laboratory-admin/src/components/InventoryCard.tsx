@@ -27,7 +27,7 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({ item, onClick, ind
         onClick={onClick}
         className="group relative p-5 cursor-pointer hover:-translate-y-1.5 transition-all duration-300 ease-smooth border border-white/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-xl hover:shadow-indigo-500/10 overflow-hidden"
       >
-        {/* Card Header: Monospaced ID & Glass Status Badge */}
+        {/* Card Header */}
         <div className="flex items-center justify-between mb-3.5">
           <span className="font-mono text-[11px] font-bold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
             {item.id}
@@ -35,7 +35,7 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({ item, onClick, ind
           <StatusBadge status={statusText} />
         </div>
 
-        {/* Card Body: Flask Icon & Name */}
+        {/* Card Body */}
         <div className="flex items-start gap-3.5 my-1">
           <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-300 ease-smooth shadow-xs group-hover:shadow-indigo-500/30 group-hover:scale-105 shrink-0">
             <FlaskConical size={22} className="transition-transform duration-300 group-hover:rotate-6" />
@@ -45,12 +45,12 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({ item, onClick, ind
               {item.name}
             </h3>
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
-              {item.level} {item.jhsSubject ? `• ${item.jhsSubject}` : ''}
+              {item.level}
             </p>
           </div>
         </div>
 
-        {/* Card Footer: Stock Level & Progress Indicator */}
+        {/* Card Footer */}
         <div className="mt-5 pt-3.5 border-t border-slate-100 dark:border-slate-800/80">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-medium text-slate-500 dark:text-slate-400">In Stock</span>
@@ -62,7 +62,6 @@ export const InventoryCard: React.FC<InventoryCardProps> = ({ item, onClick, ind
             </span>
           </div>
           
-          {/* Subtle Progress Bar */}
           <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div 
               className={`h-full transition-all duration-500 rounded-full ${
