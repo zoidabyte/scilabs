@@ -20,7 +20,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const categories: EquipmentCategory[] = ['Equipment', 'Tools', 'Accessories', 'Services'];
+  const categories: EquipmentCategory[] = ['Equipment', 'Tools'];
   const subjects: JHSSubject[] = ['Physics', 'Biology', 'Chemistry'];
 
   // Handle clicking outside the custom dropdown to close it
@@ -57,12 +57,8 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
 
   return (
     <div className="space-y-6">
-      {/* Top Controls: Category Tabs & Search */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
-        
-        {/* Animated Segmented Tabs (Matches reference image_106496.png conceptually) */}
-        <div className="relative flex items-center p-1.5 bg-slate-200/50 dark:bg-slate-800/40 backdrop-blur-md rounded-2xl w-full md:w-auto overflow-hidden">
-          {/* The sliding active pill indicator */}
+                <div className="relative flex items-center p-1.5 bg-slate-200/50 dark:bg-slate-800/40 backdrop-blur-md rounded-2xl w-full md:w-auto overflow-hidden">
           <div 
             className="absolute top-1.5 bottom-1.5 w-[calc(25%-0.375rem)] bg-indigo-600 rounded-xl shadow-md shadow-indigo-500/25 transition-transform duration-300 ease-smooth"
             style={{ transform: `translateX(${activeCategoryIndex * 100}%)` }}
