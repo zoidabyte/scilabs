@@ -3,9 +3,8 @@ import { Apparatus } from './components/pages/Apparatus';
 import { LabSchedule } from './components/pages/LabSchedule';
 import { History } from './components/pages/History';
 import { Settings } from './components/pages/Settings';
-import { type NavPage } from './types'; 
+import { Sidebar } from './components/Sidebar';import { type NavPage } from './types'; 
 import { initialEquipment, initialReservations, initialHistory } from './data/mockData';
-
 
 export function App() {
   const [activePage, setActivePage] = useState<NavPage>('apparatus');
@@ -14,6 +13,7 @@ export function App() {
   // Interactive Mock States
   const [equipment, setEquipment] = useState(initialEquipment);
   const [reservations, setReservations] = useState(initialReservations);
+  const [history, setHistory] = useState(initialHistory); // <-- ADDED: Created history state
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
