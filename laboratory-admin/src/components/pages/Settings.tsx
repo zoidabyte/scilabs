@@ -1,6 +1,6 @@
 import React from 'react';
-import { GlassCard } from '../components/GlassCard';
-import { ThemeToggle } from '../components/ThemeToggle';
+import { GlassCard } from "../GlassCard";
+import { ThemeToggle } from "../ThemeToggle";
 
 interface SettingsProps {
   theme: 'light' | 'dark';

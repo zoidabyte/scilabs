@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { GlassCard } from '../components/GlassCard';
-import { StatusBadge } from '../components/StatusBadge';
-import { ReservationModal } from '../components/ReservationModal';
-import { Reservation, LabName, ScheduleStatusFilter } from '../types';
+import { GlassCard } from '../GlassCard';
+import { StatusBadge } from '../StatusBadge';
+import { ReservationModal } from '../ReservationModal';
+import { Reservation, LabName, ScheduleStatusFilter } from '../../types';
 
 interface LabScheduleProps {
   reservations: Reservation[];
