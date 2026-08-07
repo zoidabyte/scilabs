@@ -1,6 +1,6 @@
 export type NavPage = 'apparatus' | 'schedule' | 'history' | 'settings';
 
-export type EquipmentCategory = 
+export type EquipmentCategory = 'Equipment' | 'Tools' | 'Accessories' | 'Services';
 export type EducationLevel = 'JHS' | 'SHS';
 export type JHSSubject = 'Physics' | 'Biology' | 'Chemistry';
 
