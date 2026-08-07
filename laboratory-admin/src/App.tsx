@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { Sidebar } from './components/Sidebar';
-import { Apparatus } from './pages/Apparatus';
-import { LabSchedule } from './pages/LabSchedule';
-import { History } from './pages/History';
-import { Settings } from './pages/Settings';
-import { NavPage } from './types';
+import { useState, useEffect } from 'react';
+import { Apparatus } from './components/pages/Apparatus';
+import { LabSchedule } from './components/pages/LabSchedule';
+import { History } from './components/pages/History';
+import { Settings } from './components/pages/Settings';
+import { type NavPage } from './types'; 
 import { initialEquipment, initialReservations, initialHistory } from './data/mockData';
+
 
 export function App() {
   const [activePage, setActivePage] = useState<NavPage>('apparatus');
@@ -14,7 +14,6 @@ export function App() {
   // Interactive Mock States
   const [equipment, setEquipment] = useState(initialEquipment);
   const [reservations, setReservations] = useState(initialReservations);
-  const [history, setHistory] = useState(initialHistory);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
