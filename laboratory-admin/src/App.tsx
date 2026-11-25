@@ -74,7 +74,7 @@ export function App() {
 
       <main className="flex-1 min-w-0 z-10">
         {/* Mobile top bar */}
-        <div className="lg:hidden sticky top-0 z-20 flex items-center gap-3 px-4 py-3 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200/60 dark:border-slate-800/60">
+        <div className="lg:hidden sticky top-0 z-20 flex items-center gap-3 px-4 py-3 bg-white/95 dark:bg-slate-950/95 border-b border-slate-200/60 dark:border-slate-800/60">
           <button
             onClick={() => setIsSidebarOpen(true)}
             aria-label="Open menu"
@@ -98,7 +98,7 @@ export function App() {
             </p>
           </header>
 
-          <div className="animate-fade-in-up">
+          <div key={activePage} className="animate-fade-in-up">
             {activePage === 'apparatus' && <Apparatus equipment={equipment} setEquipment={setEquipment} />}
             {activePage === 'schedule' && <LabSchedule reservations={reservations} setReservations={setReservations} />}
             {activePage === 'history' && <History history={history} />}

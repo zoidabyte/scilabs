@@ -24,7 +24,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({ children, className = '', 
             }
           : undefined
       }
-      className={`bg-white/75 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm hover:shadow-md transition-all duration-200 ${className}`}
+      className={`bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-sm hover:shadow-md transition-all duration-200 ${className}`}
     >
       {children}
     </div>

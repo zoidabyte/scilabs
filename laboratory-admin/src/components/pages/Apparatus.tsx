@@ -3,6 +3,7 @@ import { Search, Filter, ChevronDown, Check, X } from 'lucide-react';
 import type { EquipmentItem, EducationLevel, JHSSubject } from '../../types';
 import { InventoryCard } from '../InventoryCard';
 import { ReservationModal } from '../ReservationModal';
+import { usePresence } from '../../hooks/usePresence';
 
 interface ApparatusProps {
   equipment: EquipmentItem[];
@@ -24,6 +25,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   const selectedItem = equipment.find((i) => i.id === selectedId) ?? null;
 
   const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
+  const subjectMenu = usePresence(isSubjectDropdownOpen, 200);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown when clicking outside
@@ -62,7 +64,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
       {/* Upper Control Bar */}
       <div className="relative z-30 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
         {/* Filter Bar */}
-        <div className="inline-flex items-center gap-4 glass px-4 py-2.5 rounded-2xl shadow-sm w-fit">
+        <div className="inline-flex items-center gap-4 bg-white/85 dark:bg-slate-900/85 border border-slate-200/60 dark:border-slate-700/50 px-4 py-2.5 rounded-2xl shadow-sm w-fit">
           {/* JHS / SHS Toggle */}
           <div className="relative flex items-center bg-slate-100/50 dark:bg-slate-800/50 p-1.5 rounded-xl w-40">
             <div
@@ -100,20 +102,28 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
               <div className="relative z-50" ref={dropdownRef}>
                 <button
                   onClick={() => setIsSubjectDropdownOpen(!isSubjectDropdownOpen)}
-                  className="flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 transition-colors duration-200"
+                  aria-haspopup="listbox"
+                  aria-expanded={isSubjectDropdownOpen}
+                  className="flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 active:scale-[0.97] transition-all duration-200"
                 >
                   <Filter size={16} className="text-indigo-500" />
                   {selectedJhsSubject}
                   <ChevronDown
                     size={16}
-                    className={`text-slate-400 transition-transform duration-300 ${
+                    className={`text-slate-400 transition-transform duration-300 ease-smooth ${
                       isSubjectDropdownOpen ? 'rotate-180' : 'rotate-0'
                     }`}
                   />
                 </button>
 
-                {isSubjectDropdownOpen && (
-                  <div className="absolute top-full left-0 mt-2 w-52 glass rounded-xl p-2 z-50 shadow-2xl border border-slate-200/50 dark:border-slate-700/50 animate-dropdown-open origin-top">
+                {subjectMenu.mounted && (
+                  <div
+                    className={`absolute top-full left-0 mt-2 w-52 bg-white dark:bg-slate-900 rounded-xl p-2 z-50 shadow-xl border border-slate-200 dark:border-slate-700 origin-top transition-all duration-200 ease-smooth ${
+                      subjectMenu.visible
+                        ? 'opacity-100 translate-y-0 scale-100'
+                        : 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
+                    }`}
+                  >
                     {subjects.map((subject) => (
                       <button
                         key={subject}
@@ -124,7 +134,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
                         className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ${
                           selectedJhsSubject === subject
                             ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
                         {subject}
@@ -151,7 +161,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
             placeholder="Search apparatus..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-11 pr-10 py-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-300 shadow-sm"
+            className="w-full pl-11 pr-10 py-3 bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-300 shadow-sm"
           />
           {searchQuery && (
             <button
@@ -191,15 +201,13 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
         )}
       </div>
 
-      {/* Modal */}
-      {selectedItem && (
-        <ReservationModal
-          item={selectedItem}
-          type="equipment"
-          onClose={() => setSelectedId(null)}
-          onUpdateStock={handleUpdateStock}
-        />
-      )}
+      {/* Modal: always rendered so it can animate out */}
+      <ReservationModal
+        item={selectedItem}
+        type="equipment"
+        onClose={() => setSelectedId(null)}
+        onUpdateStock={handleUpdateStock}
+      />
     </div>
   );
 };

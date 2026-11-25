@@ -37,7 +37,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isO
   return (
     <aside
       aria-label="Main navigation"
-      className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col justify-between p-4 border-r border-slate-200/50 dark:border-slate-800/50 backdrop-blur-md bg-white/95 dark:bg-slate-900/95 transition-transform duration-300 ease-smooth lg:sticky lg:top-0 lg:z-20 lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:bg-white/60 dark:lg:bg-slate-900/60 ${
+      className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col justify-between p-4 border-r border-slate-200/50 dark:border-slate-800/50 bg-white/95 dark:bg-slate-900/95 transition-transform duration-300 ease-smooth lg:sticky lg:top-0 lg:z-20 lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:bg-white/90 dark:lg:bg-slate-900/90 ${
         isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
       }`}
     >

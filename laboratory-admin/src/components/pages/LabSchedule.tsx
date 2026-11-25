@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { GlassCard } from '../GlassCard';
 import { StatusBadge } from '../StatusBadge';
 import { ReservationModal } from '../ReservationModal';
+import { usePresence } from '../../hooks/usePresence';
 import type { Reservation, LabName, ScheduleStatusFilter } from '../../types';
 import { ChevronDown, Check, Calendar, Clock, FlaskConical, SlidersHorizontal } from 'lucide-react';
 
@@ -23,6 +24,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
   const selectedRes = reservations.find((r) => r.id === selectedResId) ?? null;
 
   const [isLabDropdownOpen, setIsLabDropdownOpen] = useState(false);
+  const labMenu = usePresence(isLabDropdownOpen, 200);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown when clicking outside
@@ -49,7 +51,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
   return (
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
       {/* Left Control Panel */}
-      <GlassCard className="p-6 space-y-6 lg:col-span-1 h-fit border border-white/60 dark:border-slate-800/80 shadow-xl">
+      <GlassCard className="relative z-20 p-6 space-y-6 lg:col-span-1 h-fit border border-white/60 dark:border-slate-800/80 shadow-xl">
         <div className="flex items-center gap-2.5 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
           <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
             <SlidersHorizontal size={18} />
@@ -67,7 +69,9 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
             <button
               type="button"
               onClick={() => setIsLabDropdownOpen(!isLabDropdownOpen)}
-              className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-indigo-500/50 transition-all duration-200 focus:outline-none"
+              aria-haspopup="listbox"
+              aria-expanded={isLabDropdownOpen}
+              className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-indigo-500/50 active:scale-[0.98] transition-all duration-200 focus:outline-none"
             >
               <div className="flex items-center gap-2.5 truncate">
                 <FlaskConical size={16} className="text-indigo-500 shrink-0" />
@@ -75,14 +79,20 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
               </div>
               <ChevronDown
                 size={16}
-                className={`text-slate-400 shrink-0 transition-transform duration-300 ${
+                className={`text-slate-400 shrink-0 transition-transform duration-300 ease-smooth ${
                   isLabDropdownOpen ? 'rotate-180' : 'rotate-0'
                 }`}
               />
             </button>
 
-            {isLabDropdownOpen && (
-              <div className="absolute top-full left-0 right-0 mt-2 glass rounded-2xl p-1.5 z-50 animate-dropdown-open border border-white/60 dark:border-slate-700/60 shadow-2xl shadow-indigo-500/10 origin-top">
+            {labMenu.mounted && (
+              <div
+                className={`absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl p-1.5 z-50 border border-slate-200 dark:border-slate-700 shadow-xl origin-top transition-all duration-200 ease-smooth ${
+                  labMenu.visible
+                    ? 'opacity-100 translate-y-0 scale-100'
+                    : 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
+                }`}
+              >
                 {labs.map((lab) => (
                   <button
                     key={lab}
@@ -90,10 +100,10 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
                       setSelectedLab(lab);
                       setIsLabDropdownOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                    className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-semibold transition-colors duration-150 ${
                       selectedLab === lab
                         ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     <span className="truncate">{lab}</span>
@@ -111,12 +121,12 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
             Filter Status
           </label>
 
-          <div className="p-1 bg-slate-100/70 dark:bg-slate-800/60 backdrop-blur-md rounded-xl grid grid-cols-2 gap-1">
+          <div className="p-1 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl grid grid-cols-2 gap-1">
             {statusOptions.map((s) => (
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
-                className={`py-2 rounded-lg text-xs font-bold transition-all duration-300 ease-smooth ${
+                className={`py-2 rounded-lg text-xs font-bold active:scale-95 transition-all duration-300 ease-smooth ${
                   statusFilter === s
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -130,7 +140,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
       </GlassCard>
 
       {/* Right Schedule Canvas */}
-      <GlassCard className="p-6 lg:col-span-3 space-y-5 border border-white/60 dark:border-slate-800/80 shadow-xl">
+      <GlassCard className="relative z-10 p-6 lg:col-span-3 space-y-5 border border-white/60 dark:border-slate-800/80 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
           <div>
             <h2 className="font-bold text-slate-900 dark:text-white text-lg tracking-tight">{selectedLab}</h2>
@@ -156,7 +166,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
                   }
                 }}
                 style={{ animationDelay: `${Math.min(index, 12) * 50}ms` }}
-                className="animate-fade-in-up group p-4 rounded-2xl bg-white/50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5 cursor-pointer transition-all duration-300 ease-smooth flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="animate-fade-in-up group p-4 rounded-2xl bg-white/50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.995] cursor-pointer transition-all duration-300 ease-smooth flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -203,15 +213,13 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
         </div>
       </GlassCard>
 
-      {/* Reservation Modal */}
-      {selectedRes && (
-        <ReservationModal
-          item={selectedRes}
-          type="reservation"
-          onClose={() => setSelectedResId(null)}
-          onUpdateStatus={handleUpdateStatus}
-        />
-      )}
+      {/* Modal: always rendered so it can animate out */}
+      <ReservationModal
+        item={selectedRes}
+        type="reservation"
+        onClose={() => setSelectedResId(null)}
+        onUpdateStatus={handleUpdateStatus}
+      />
     </div>
   );
 };

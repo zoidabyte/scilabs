@@ -20,7 +20,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
   }
 
   return (
-    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase backdrop-blur-md border transition-all duration-200 ${styles}`}>
+    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border transition-all duration-200 ${styles}`}>
       {status}
     </span>
   );
