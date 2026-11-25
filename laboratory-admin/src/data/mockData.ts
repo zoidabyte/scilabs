@@ -32,7 +32,7 @@ export const initialEquipment: EquipmentItem[] = [
   { id: 'B929', name: 'Model, Reproductive System, Male', category: 'Equipment', level: 'JHS', jhsSubject: 'Biology', available: 1, total: 1, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'B930-990', name: 'Prepared Slide set, Microscope 61 pieces', category: 'Accessories', level: 'JHS', jhsSubject: 'Biology', available: 61, total: 61, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'B991', name: 'Projector', category: 'Equipment', level: 'JHS', jhsSubject: 'Biology', available: 1, total: 1, condition: 'Good', maintenanceDate: '2026-08-01' },
-  { id: 'B991-1711', name: 'Projector slides', category: 'Accessories', level: 'JHS', jhsSubject: 'Biology', available: 720, total: 720, condition: 'Good', maintenanceDate: '2026-08-01' },
+  { id: 'B992-1711', name: 'Projector slides', category: 'Accessories', level: 'JHS', jhsSubject: 'Biology', available: 720, total: 720, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'B1712', name: 'Protein Synthesis Demonstration Set', category: 'Equipment', level: 'JHS', jhsSubject: 'Biology', available: 1, total: 1, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'B1713-1714', name: 'Sphygmomanometer', category: 'Equipment', level: 'JHS', jhsSubject: 'Biology', available: 2, total: 2, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'B1715-1716', name: 'Stethoscope', category: 'Equipment', level: 'JHS', jhsSubject: 'Biology', available: 2, total: 2, condition: 'Good', maintenanceDate: '2026-08-01' },
@@ -65,8 +65,8 @@ export const initialEquipment: EquipmentItem[] = [
   { id: 'C198', name: 'Graduated Cylinder – 25 mL', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 1, total: 1, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'C199', name: 'Graduated Cylinder – 10 mL', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 1, total: 1, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'C200-206', name: 'Funnel – 90 mm', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 7, total: 7, condition: 'Good', maintenanceDate: '2026-08-01' },
-  { id: 'C207-124', name: 'Funnel – 75 mm', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 18, total: 18, condition: 'Good', maintenanceDate: '2026-08-01' },
-  { id: 'C125-131', name: 'Funnel – 60 mm', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 7, total: 7, condition: 'Good', maintenanceDate: '2026-08-01' },
+  { id: 'C207-224', name: 'Funnel – 75 mm', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 18, total: 18, condition: 'Good', maintenanceDate: '2026-08-01' },
+  { id: 'C225-231', name: 'Funnel – 60 mm', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 7, total: 7, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'C132-268', name: 'Test tube', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 137, total: 137, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'C321-329', name: 'Spot Plate', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 9, total: 9, condition: 'Good', maintenanceDate: '2026-08-01' },
   { id: 'C330-331', name: 'Petri dish – big', category: 'Tools', level: 'JHS', jhsSubject: 'Chemistry', available: 2, total: 2, condition: 'Good', maintenanceDate: '2026-08-01' },
@@ -192,7 +192,6 @@ export const initialEquipment: EquipmentItem[] = [
 ];
 
 export const initialReservations: Reservation[] = [
-  { id: 'RES-101', studentName: 'Juan Dela Cruz', grade: 'Grade 11', section: 'STEM A', lab: 'Computer Laboratory', date: '2026-08-10', timeSlot: '08:00 AM - 10:00 AM', purpose: 'Python Automation Activity', requestedApparatus: 'Laptop (15 units)', status: 'Approved' },
   { id: 'RES-102', studentName: 'Maria Santos', grade: 'Grade 10', section: 'Rizal', lab: 'Biology Laboratory', date: '2026-08-10', timeSlot: '10:30 AM - 12:00 PM', purpose: 'Cellular Structure Observation', requestedApparatus: 'Compound microscope (10 units)', status: 'Pending' },
   { id: 'RES-103', studentName: 'Mark Reyes', grade: 'Grade 12', section: 'STEM B', lab: 'Chemistry Laboratory', date: '2026-08-11', timeSlot: '01:00 PM - 03:00 PM', purpose: 'Acid-Base Titration Lab', requestedApparatus: 'Beaker – 500 mL, Bunsen burner', status: 'Approved' },
   { id: 'RES-104', studentName: 'Ana Gomez', grade: 'Grade 9', section: 'Bonifacio', lab: 'Physics Laboratory', date: '2026-08-12', timeSlot: '09:00 AM - 11:00 AM', purpose: 'Mass Measurement Experiment', requestedApparatus: 'Electronic balance (5 units)', status: 'Rejected' },

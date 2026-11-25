@@ -1,31 +1,53 @@
-import React from 'react';
-import { LayoutGrid, Calendar, History, Settings, FlaskConical } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { LayoutGrid, Calendar, History, Settings, FlaskConical, X } from 'lucide-react';
 import type { NavPage } from '../types';
 
 interface SidebarProps {
   activePage: NavPage;
   setActivePage: (page: NavPage) => void;
+  isOpen: boolean;
+  onClose: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) => {
-  const navItems = [
-    { id: 'apparatus' as NavPage, label: 'Apparatus', icon: LayoutGrid },
-    { id: 'schedule' as NavPage, label: 'Lab Schedule', icon: Calendar },
-    { id: 'history' as NavPage, label: 'History', icon: History },
-    { id: 'settings' as NavPage, label: 'Settings', icon: Settings },
-  ];
+const navItems = [
+  { id: 'apparatus' as NavPage, label: 'Apparatus', icon: LayoutGrid },
+  { id: 'schedule' as NavPage, label: 'Lab Schedule', icon: Calendar },
+  { id: 'history' as NavPage, label: 'History', icon: History },
+  { id: 'settings' as NavPage, label: 'Settings', icon: Settings },
+];
 
+export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isOpen, onClose }) => {
   const activeIndex = navItems.findIndex((item) => item.id === activePage);
 
+  // Escape closes the mobile drawer
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleNavigate = (page: NavPage) => {
+    setActivePage(page);
+    onClose();
+  };
+
   return (
-    <aside className="w-64 glass border-r border-slate-200/50 dark:border-slate-800/50 flex flex-col justify-between h-screen sticky top-0 p-4 z-20">
+    <aside
+      aria-label="Main navigation"
+      className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col justify-between p-4 border-r border-slate-200/50 dark:border-slate-800/50 backdrop-blur-md bg-white/95 dark:bg-slate-900/95 transition-transform duration-300 ease-smooth lg:sticky lg:top-0 lg:z-20 lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:bg-white/60 dark:lg:bg-slate-900/60 ${
+        isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+      }`}
+    >
       <div>
         {/* Brand Header */}
         <div className="flex items-center gap-3 px-3 py-4 mb-6 border-b border-slate-200/60 dark:border-slate-800/60">
           <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-500/25 ring-1 ring-white/20">
             <FlaskConical size={22} />
           </div>
-          <div>
+          <div className="flex-1">
             <h1 className="font-bold text-slate-900 dark:text-white text-base tracking-tight leading-tight">
               Science
             </h1>
@@ -33,16 +55,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) =
               Laboratories
             </p>
           </div>
+          <button
+            onClick={onClose}
+            aria-label="Close menu"
+            className="lg:hidden p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100/80 dark:hover:text-slate-200 dark:hover:bg-slate-800/80 transition-colors"
+          >
+            <X size={20} />
+          </button>
         </div>
 
-        {/* Navigation Items with Sliding Active Pill Animation */}
+        {/* Navigation with sliding active pill */}
         <nav className="relative space-y-1.5">
-          {/* Animated Vertical Sliding Active Pill */}
           <div
             className="absolute left-0 right-0 h-11 bg-indigo-600 rounded-xl shadow-md shadow-indigo-500/25 transition-transform duration-300 ease-smooth pointer-events-none"
-            style={{
-              transform: `translateY(${activeIndex * 50}px)`, // 44px (h-11) + 6px (space-y-1.5) = 50px
-            }}
+            style={{ transform: `translateY(${activeIndex * 50}px)` }} // h-11 (44px) + space-y-1.5 (6px)
           />
 
           {navItems.map((item) => {
@@ -51,7 +77,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) =
             return (
               <button
                 key={item.id}
-                onClick={() => setActivePage(item.id)}
+                onClick={() => handleNavigate(item.id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`relative z-10 w-full h-11 flex items-center justify-between px-3.5 rounded-xl font-medium text-sm transition-colors duration-200 ${
                   isActive
                     ? 'text-white font-semibold'
@@ -62,16 +89,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage }) =
                   <Icon
                     size={18}
                     className={`transition-transform duration-200 ${
-                      isActive
-                        ? 'text-white scale-110'
-                        : 'text-slate-400 dark:text-slate-500'
+                      isActive ? 'text-white scale-110' : 'text-slate-400 dark:text-slate-500'
                     }`}
                   />
                   <span>{item.label}</span>
                 </div>
-                {isActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-white shadow-sm" />
-                )}
+                {isActive && <span className="w-1.5 h-1.5 rounded-full bg-white shadow-sm" />}
               </button>
             );
           })}

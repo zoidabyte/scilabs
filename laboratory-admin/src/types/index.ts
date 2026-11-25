@@ -16,9 +16,10 @@ export interface EquipmentItem {
   maintenanceDate: string;
 }
 
-export type LabName = 'Biology Laboratory' | 'Chemistry Laboratory' | 'Physics Laboratory' | 'Computer Laboratory' | 'Research Laboratory';
+export type LabName = 'Biology Laboratory' | 'Chemistry Laboratory' | 'Physics Laboratory';
 
-export type ScheduleStatusFilter = 'All' | 'Available' | 'Reserved' | 'Pending';
+export type ReservationStatus = 'Approved' | 'Pending' | 'Rejected';
+export type ScheduleStatusFilter = 'All' | ReservationStatus;
 
 export interface Reservation {
   id: string;
@@ -30,7 +31,7 @@ export interface Reservation {
   timeSlot: string;
   purpose: string;
   requestedApparatus: string;
-  status: 'Approved' | 'Pending' | 'Rejected';
+  status: ReservationStatus;
 }
 
 export interface HistoryRecord {

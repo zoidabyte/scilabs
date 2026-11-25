@@ -1,28 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { Menu, FlaskConical } from 'lucide-react';
 import { Apparatus } from './components/pages/Apparatus';
 import { LabSchedule } from './components/pages/LabSchedule';
 import { History } from './components/pages/History';
 import { Settings } from './components/pages/Settings';
 import { Sidebar } from './components/Sidebar';
-import type { NavPage } from './types'; 
+import type { NavPage } from './types';
 import { initialEquipment, initialReservations, initialHistory } from './data/mockData';
 
 export function App() {
   const [activePage, setActivePage] = useState<NavPage>('apparatus');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Interactive Mock States
+  // index.html already applied the saved/system theme before first paint; just read it.
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  );
+
+  // Interactive mock state
   const [equipment, setEquipment] = useState(initialEquipment);
   const [reservations, setReservations] = useState(initialReservations);
   const [history] = useState(initialHistory);
-
-  useEffect(() => {
-    const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
-    if (savedTheme) {
-      setTheme(savedTheme);
-      if (savedTheme === 'dark') document.documentElement.classList.add('dark');
-    }
-  }, []);
 
   const getHeaderDetails = () => {
     switch (activePage) {
@@ -54,27 +52,58 @@ export function App() {
   const headerInfo = getHeaderDetails();
 
   return (
-    <div className="flex min-h-screen relative overflow-x-hidden">
-      {/* Drifting Ambient Background Glow */}
+    // overflow-x-clip (not hidden) so the desktop sidebar's `sticky` keeps working
+    <div className="flex min-h-screen relative overflow-x-clip">
       <div className="bg-ambient" />
 
-      <Sidebar activePage={activePage} setActivePage={setActivePage} />
+      {/* Mobile drawer backdrop */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-sm lg:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
-      <main className="flex-1 p-8 overflow-y-auto z-10">
-        <header className="mb-8 animate-fade-in-up">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white capitalize">
-            {headerInfo.title}
-          </h1>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
-            {headerInfo.subtitle}
-          </p>
-        </header>
+      <Sidebar
+        activePage={activePage}
+        setActivePage={setActivePage}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+      />
 
-        <div className="animate-fade-in-up">
-          {activePage === 'apparatus' && <Apparatus equipment={equipment} setEquipment={setEquipment} />}
-          {activePage === 'schedule' && <LabSchedule reservations={reservations} setReservations={setReservations} />}
-          {activePage === 'history' && <History history={history} />}
-          {activePage === 'settings' && <Settings theme={theme} setTheme={setTheme} />}
+      <main className="flex-1 min-w-0 z-10">
+        {/* Mobile top bar */}
+        <div className="lg:hidden sticky top-0 z-20 flex items-center gap-3 px-4 py-3 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200/60 dark:border-slate-800/60">
+          <button
+            onClick={() => setIsSidebarOpen(true)}
+            aria-label="Open menu"
+            className="p-2 -ml-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <Menu size={22} />
+          </button>
+          <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
+            <FlaskConical size={18} className="text-indigo-600 dark:text-indigo-400" />
+            Science Laboratories
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-6 lg:p-8">
+          <header className="mb-6 lg:mb-8 animate-fade-in-up">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {headerInfo.title}
+            </h1>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
+              {headerInfo.subtitle}
+            </p>
+          </header>
+
+          <div className="animate-fade-in-up">
+            {activePage === 'apparatus' && <Apparatus equipment={equipment} setEquipment={setEquipment} />}
+            {activePage === 'schedule' && <LabSchedule reservations={reservations} setReservations={setReservations} />}
+            {activePage === 'history' && <History history={history} />}
+            {activePage === 'settings' && <Settings theme={theme} setTheme={setTheme} />}
+          </div>
         </div>
       </main>
     </div>

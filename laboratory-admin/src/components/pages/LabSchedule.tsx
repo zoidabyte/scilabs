@@ -10,26 +10,22 @@ interface LabScheduleProps {
   setReservations: React.Dispatch<React.SetStateAction<Reservation[]>>;
 }
 
+const labs: LabName[] = ['Biology Laboratory', 'Chemistry Laboratory', 'Physics Laboratory'];
+
+const statusOptions: ScheduleStatusFilter[] = ['All', 'Approved', 'Pending', 'Rejected'];
+
 export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReservations }) => {
   const [selectedLab, setSelectedLab] = useState<LabName>('Biology Laboratory');
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
-  const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
 
-  // Custom Dropdown State
+  // Store only the id; read the live reservation so the modal is never stale
+  const [selectedResId, setSelectedResId] = useState<string | null>(null);
+  const selectedRes = reservations.find((r) => r.id === selectedResId) ?? null;
+
   const [isLabDropdownOpen, setIsLabDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Science laboratories only
-  const labs: LabName[] = [
-    'Biology Laboratory',
-    'Chemistry Laboratory',
-    'Physics Laboratory',
-  ];
-
-  // Standard string array for our UI options
-  const statusOptions = ['All', 'Approved', 'Pending', 'Rejected'];
-
-  // Handle outside clicks to close custom glass dropdown
+  // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -46,11 +42,8 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
     return matchesLab && matchesStatus;
   });
 
-  // Reverted to your exact original signature, with a safe cast to prevent TS from complaining
   const handleUpdateStatus = (id: string, newStatus: 'Approved' | 'Rejected') => {
-    setReservations((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: newStatus as any } : r))
-    );
+    setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
   };
 
   return (
@@ -64,7 +57,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
           <h2 className="font-bold text-slate-900 dark:text-white text-base">Schedule Controls</h2>
         </div>
 
-        {/* Custom Glass Dropdown for Lab Selection */}
+        {/* Lab Dropdown */}
         <div className="space-y-2">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             Select Laboratory
@@ -88,7 +81,6 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
               />
             </button>
 
-            {/* Glass Dropdown Menu */}
             {isLabDropdownOpen && (
               <div className="absolute top-full left-0 right-0 mt-2 glass rounded-2xl p-1.5 z-50 animate-dropdown-open border border-white/60 dark:border-slate-700/60 shadow-2xl shadow-indigo-500/10 origin-top">
                 {labs.map((lab) => (
@@ -113,19 +105,18 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
           </div>
         </div>
 
-        {/* Status Filter Segmented Control */}
+        {/* Status Filter */}
         <div className="space-y-2 pt-2">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             Filter Status
           </label>
-          
-          <div className="relative p-1 bg-slate-100/70 dark:bg-slate-800/60 backdrop-blur-md rounded-xl grid grid-cols-2 gap-1 overflow-hidden">
+
+          <div className="p-1 bg-slate-100/70 dark:bg-slate-800/60 backdrop-blur-md rounded-xl grid grid-cols-2 gap-1">
             {statusOptions.map((s) => (
               <button
                 key={s}
-                // Safely cast 's' to your ScheduleStatusFilter type here
-                onClick={() => setStatusFilter(s as ScheduleStatusFilter)}
-                className={`relative z-10 py-2 rounded-lg text-xs font-bold transition-all duration-300 ease-smooth ${
+                onClick={() => setStatusFilter(s)}
+                className={`py-2 rounded-lg text-xs font-bold transition-all duration-300 ease-smooth ${
                   statusFilter === s
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -142,9 +133,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
       <GlassCard className="p-6 lg:col-span-3 space-y-5 border border-white/60 dark:border-slate-800/80 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
           <div>
-            <h2 className="font-bold text-slate-900 dark:text-white text-lg tracking-tight">
-              {selectedLab}
-            </h2>
+            <h2 className="font-bold text-slate-900 dark:text-white text-lg tracking-tight">{selectedLab}</h2>
             <p className="text-xs font-medium text-slate-400">Scheduled Sessions & Reservations</p>
           </div>
           <span className="text-xs font-semibold px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 w-fit">
@@ -157,9 +146,17 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
             filteredReservations.map((res, index) => (
               <div
                 key={res.id}
-                onClick={() => setSelectedRes(res)}
-                style={{ animationDelay: `${index * 50}ms` }}
-                className="animate-fade-in-up group p-4.5 rounded-2xl bg-white/50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5 cursor-pointer transition-all duration-300 ease-smooth flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedResId(res.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedResId(res.id);
+                  }
+                }}
+                style={{ animationDelay: `${Math.min(index, 12) * 50}ms` }}
+                className="animate-fade-in-up group p-4 rounded-2xl bg-white/50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5 cursor-pointer transition-all duration-300 ease-smooth flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -171,12 +168,12 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
                     </span>
                   </div>
 
-                  <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5 truncate">
+                  <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5">
                     <FlaskConical size={13} className="shrink-0" />
-                    {res.purpose}
+                    <span className="break-words">{res.purpose}</span>
                   </p>
 
-                  <div className="flex items-center gap-3 text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-0.5">
+                  <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-0.5">
                     <span className="flex items-center gap-1">
                       <Calendar size={12} />
                       {res.date}
@@ -211,7 +208,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
         <ReservationModal
           item={selectedRes}
           type="reservation"
-          onClose={() => setSelectedRes(null)}
+          onClose={() => setSelectedResId(null)}
           onUpdateStatus={handleUpdateStatus}
         />
       )}
