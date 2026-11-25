@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Search, Filter, ChevronDown, Check, X } from 'lucide-react';
-import type { EquipmentItem, EducationLevel, JHSSubject } from '../../types';
-import { InventoryCard } from '../InventoryCard';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Search, X, ArrowUp, ArrowDown, ChevronDown, Check } from 'lucide-react';
+import type { EquipmentItem, EquipmentCategory, EducationLevel, JHSSubject } from '../../types';
+import { InventoryRow, INVENTORY_GRID } from '../InventoryRow';
 import { ReservationModal } from '../ReservationModal';
 import { usePresence } from '../../hooks/usePresence';
 
@@ -10,44 +10,302 @@ interface ApparatusProps {
   setEquipment: React.Dispatch<React.SetStateAction<EquipmentItem[]>>;
 }
 
+const PAGE_SIZE = 25;
+const subjects: JHSSubject[] = ['Physics', 'Biology', 'Chemistry'];
+const categoryOrder: EquipmentCategory[] = ['Equipment', 'Tools', 'Accessories', 'Services'];
+
+type CategoryFilter = 'All' | EquipmentCategory;
+type SortKey = 'name' | 'category' | 'stock';
+type SortDir = 'asc' | 'desc';
+interface SortState {
+  key: SortKey;
+  dir: SortDir;
+}
+
 // Lowercase and strip punctuation so "beaker 500" matches "Beaker – 500 mL"
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
 
-const subjects: JHSSubject[] = ['Physics', 'Biology', 'Chemistry'];
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+// "Stock" sorts by how much of the set is left, so scarce items surface first (ascending).
+const stockRatio = (item: EquipmentItem) => (item.total > 0 ? item.available / item.total : 0);
+
+const compareItems = (a: EquipmentItem, b: EquipmentItem, sort: SortState) => {
+  let diff = 0;
+  if (sort.key === 'stock') diff = stockRatio(a) - stockRatio(b);
+  else if (sort.key === 'category') diff = collator.compare(a.category, b.category);
+  if (diff === 0) diff = collator.compare(a.name, b.name);
+  return sort.dir === 'asc' ? diff : -diff;
+};
+
+/* ---------- Small controls ---------- */
+
+const tabBase =
+  'flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium outline-none transition-[color,border-color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 active:scale-[0.96]';
+const tabActive = 'border-indigo-600 text-slate-900 dark:border-indigo-400 dark:text-white';
+const tabIdle =
+  'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200';
+
+interface ScopeTabProps {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}
+
+const ScopeTab: React.FC<ScopeTabProps> = ({ label, count, active, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={`${tabBase} ${active ? tabActive : tabIdle}`}
+  >
+    {label}
+    <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-slate-400">{count}</span>
+  </button>
+);
+
+interface CategoryChipProps {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}
+
+// Visible height is 36px; the ::after pad stretches the tap area to 44px without changing the look.
+const CategoryChip: React.FC<CategoryChipProps> = ({ label, count, active, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={`relative inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none transition-[color,background-color,border-color,transform] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.96] ${
+      active
+        ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300'
+        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+    }`}
+  >
+    {label}
+    <span
+      className={`text-xs font-normal tabular-nums ${
+        active ? 'text-indigo-700/80 dark:text-indigo-300/80' : 'text-slate-500 dark:text-slate-400'
+      }`}
+    >
+      {count}
+    </span>
+  </button>
+);
+
+interface SortHeaderProps {
+  label: string;
+  active: boolean;
+  dir: SortDir;
+  onClick: () => void;
+  alignEnd?: boolean;
+}
+
+const SortHeader: React.FC<SortHeaderProps> = ({ label, active, dir, onClick, alignEnd = false }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={`Sort by ${label.toLowerCase()}${
+      active ? `, currently ${dir === 'asc' ? 'ascending' : 'descending'}` : ''
+    }`}
+    className={`inline-flex h-11 items-center gap-1 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+      alignEnd ? 'justify-self-end' : 'justify-self-start'
+    } ${
+      active
+        ? 'text-slate-900 dark:text-slate-100'
+        : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+    }`}
+  >
+    {label}
+    {/* Reserve the arrow's space so the label doesn't shift when sorting changes */}
+    <span className="inline-flex size-3.5 items-center justify-center">
+      {active && (dir === 'asc' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />)}
+    </span>
+  </button>
+);
+
+interface PagerButtonProps {
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}
+
+const PagerButton: React.FC<PagerButtonProps> = ({ disabled, onClick, children }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className="h-11 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 outline-none transition-[color,background-color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-indigo-500 enabled:hover:bg-slate-50 enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:enabled:hover:bg-slate-800"
+  >
+    {children}
+  </button>
+);
+
+/* ---------- Page ---------- */
 
 export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment }) => {
   const [selectedLevel, setSelectedLevel] = useState<EducationLevel>('JHS');
   const [selectedJhsSubject, setSelectedJhsSubject] = useState<JHSSubject>('Physics');
+  const [category, setCategory] = useState<CategoryFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sort, setSort] = useState<SortState>({ key: 'name', dir: 'asc' });
+  const [page, setPage] = useState(1);
 
   // Store only the id; always read the live item so the modal never shows stale stock
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedItem = equipment.find((i) => i.id === selectedId) ?? null;
+  const isModalOpen = selectedItem !== null;
 
-  const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
-  const subjectMenu = usePresence(isSubjectDropdownOpen, 200);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  // JHS laboratory pop-up
+  const [isLabMenuOpen, setIsLabMenuOpen] = useState(false);
+  const labMenu = usePresence(isLabMenuOpen, 160);
+  const labWrapRef = useRef<HTMLDivElement>(null);
+  const labTriggerRef = useRef<HTMLButtonElement>(null);
+  const labItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  // Close dropdown when clicking outside
+  const searchRef = useRef<HTMLInputElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+
+  // Close the lab pop-up when you press or tap anywhere outside it
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsSubjectDropdownOpen(false);
+    if (!isLabMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (labWrapRef.current && !labWrapRef.current.contains(e.target as Node)) {
+        setIsLabMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [isLabMenuOpen]);
 
-  const tokens = normalize(searchQuery).trim().split(' ').filter(Boolean);
+  // Move focus to the current lab once the pop-up has opened
+  useEffect(() => {
+    if (!labMenu.visible) return;
+    const index = Math.max(0, subjects.indexOf(selectedJhsSubject));
+    labItemRefs.current[index]?.focus();
+  }, [labMenu.visible]);
 
-  const filteredItems = equipment.filter((item) => {
-    const matchesLevel = item.level === selectedLevel;
-    const matchesSubject = selectedLevel === 'JHS' ? item.jhsSubject === selectedJhsSubject : true;
-    const haystack = normalize(`${item.name} ${item.id}`);
-    const matchesSearch = tokens.every((t) => haystack.includes(t));
-    return matchesLevel && matchesSubject && matchesSearch;
-  });
+  // "/" jumps to search (unless you're already typing or a modal is open)
+  useEffect(() => {
+    if (isModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen]);
+
+  // Everything in the chosen level / laboratory, before category and search narrow it down
+  const scopeItems = useMemo(
+    () =>
+      equipment.filter(
+        (item) =>
+          item.level === selectedLevel && (selectedLevel !== 'JHS' || item.jhsSubject === selectedJhsSubject)
+      ),
+    [equipment, selectedLevel, selectedJhsSubject]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const result: Partial<Record<EquipmentCategory, number>> = {};
+    for (const item of scopeItems) result[item.category] = (result[item.category] ?? 0) + 1;
+    return result;
+  }, [scopeItems]);
+
+  const availableCategories = categoryOrder.filter((c) => (categoryCounts[c] ?? 0) > 0);
+
+  // If the chosen category doesn't exist in this group, quietly fall back to All
+  const activeCategory: CategoryFilter = category !== 'All' && !categoryCounts[category] ? 'All' : category;
+
+  const counts = useMemo(() => {
+    const bySubject: Record<JHSSubject, number> = { Physics: 0, Biology: 0, Chemistry: 0 };
+    let shs = 0;
+    for (const item of equipment) {
+      if (item.level === 'SHS') shs += 1;
+      else if (item.jhsSubject) bySubject[item.jhsSubject] += 1;
+    }
+    return { bySubject, shs };
+  }, [equipment]);
+
+  const visibleItems = useMemo(() => {
+    const tokens = normalize(searchQuery).trim().split(' ').filter(Boolean);
+    return scopeItems
+      .filter((item) => {
+        if (activeCategory !== 'All' && item.category !== activeCategory) return false;
+        if (tokens.length === 0) return true;
+        const haystack = normalize(`${item.name} ${item.id}`);
+        return tokens.every((t) => haystack.includes(t));
+      })
+      .sort((a, b) => compareItems(a, b, sort));
+  }, [scopeItems, activeCategory, searchQuery, sort]);
+
+  // Back to page 1 whenever the result set changes
+  useEffect(() => {
+    setPage(1);
+  }, [selectedLevel, selectedJhsSubject, activeCategory, searchQuery, sort]);
+
+  const totalItems = visibleItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const pageItems = visibleItems.slice(startIndex, startIndex + PAGE_SIZE);
+  const rangeStart = totalItems === 0 ? 0 : startIndex + 1;
+  const rangeEnd = startIndex + pageItems.length;
+
+  // Remount only when group, category, page or sort changes (not on every keystroke) so the fade replays calmly
+  const listKey = `${selectedLevel}-${selectedJhsSubject}-${activeCategory}-${currentPage}-${sort.key}-${sort.dir}`;
+
+  const handleSort = (key: SortKey) =>
+    setSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
+    );
+
+  const goToPage = (next: number) => {
+    setPage(next);
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    frameRef.current?.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+  };
+
+  const handleSelectLab = (subject: JHSSubject) => {
+    setSelectedLevel('JHS');
+    setSelectedJhsSubject(subject);
+    setIsLabMenuOpen(false);
+    labTriggerRef.current?.focus();
+  };
+
+  const handleLabTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown' && !isLabMenuOpen) {
+      e.preventDefault();
+      setIsLabMenuOpen(true);
+    }
+  };
+
+  const handleLabMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setIsLabMenuOpen(false);
+      labTriggerRef.current?.focus();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = labItemRefs.current.filter((el): el is HTMLButtonElement => el !== null);
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === 'ArrowDown' ? (current + 1) % items.length : (current - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Escape') return;
+    if (searchQuery) setSearchQuery('');
+    else e.currentTarget.blur();
+  };
 
   const handleUpdateStock = (id: string, amount: number) => {
     setEquipment((prev) =>
@@ -59,146 +317,236 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
     );
   };
 
+  const trimmedQuery = searchQuery.trim();
+
   return (
-    <div className="space-y-6">
-      {/* Upper Control Bar */}
-      <div className="relative z-30 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-5">
-        {/* Filter Bar */}
-        <div className="inline-flex items-center gap-4 bg-white/85 dark:bg-slate-900/85 border border-slate-200/60 dark:border-slate-700/50 px-4 py-2.5 rounded-2xl shadow-sm w-fit">
-          {/* JHS / SHS Toggle */}
-          <div className="relative flex items-center bg-slate-100/50 dark:bg-slate-800/50 p-1.5 rounded-xl w-40">
-            <div
-              className={`absolute top-1.5 bottom-1.5 w-[calc(50%-0.375rem)] bg-white dark:bg-slate-700 rounded-lg shadow-sm transition-transform duration-300 ease-smooth ${
-                selectedLevel === 'SHS' ? 'translate-x-full' : 'translate-x-0'
-              }`}
-            />
+    <section aria-label="Apparatus inventory" className="w-full max-w-5xl space-y-4">
+      {/* Toolbar: level on the left, search on the right */}
+      <div className="relative z-20 flex flex-col-reverse border-b border-slate-200 dark:border-slate-800 md:flex-row md:items-end md:justify-between md:gap-4">
+        <div role="group" aria-label="Level" className="-mb-px flex items-end">
+          {/* One JHS button that opens a laboratory pop-up */}
+          <div ref={labWrapRef} className="relative">
             <button
-              onClick={() => setSelectedLevel('JHS')}
-              className={`relative z-10 flex-1 py-2 text-sm font-bold transition-colors duration-300 ${
-                selectedLevel === 'JHS'
-                  ? 'text-indigo-600 dark:text-indigo-400'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
+              ref={labTriggerRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={isLabMenuOpen}
+              onClick={() => setIsLabMenuOpen((open) => !open)}
+              onKeyDown={handleLabTriggerKeyDown}
+              className={`${tabBase} ${selectedLevel === 'JHS' ? tabActive : tabIdle}`}
             >
               JHS
+              <span className="font-normal text-slate-500 dark:text-slate-400">{selectedJhsSubject}</span>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className={`text-slate-500 transition-transform duration-200 ease-out dark:text-slate-400 ${
+                  isLabMenuOpen ? 'rotate-180' : 'rotate-0'
+                }`}
+              />
             </button>
-            <button
-              onClick={() => setSelectedLevel('SHS')}
-              className={`relative z-10 flex-1 py-2 text-sm font-bold transition-colors duration-300 ${
-                selectedLevel === 'SHS'
-                  ? 'text-indigo-600 dark:text-indigo-400'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
-            >
-              SHS
-            </button>
+
+            {labMenu.mounted && (
+              <div
+                role="menu"
+                aria-label="Choose laboratory"
+                onKeyDown={handleLabMenuKeyDown}
+                className={`absolute left-0 top-full z-40 mt-1 w-56 origin-top-left rounded-xl bg-white p-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.07)] ring-1 ring-slate-900/10 transition-[opacity,transform] duration-150 ease-out dark:bg-slate-900 dark:ring-white/10 ${
+                  labMenu.visible
+                    ? 'translate-y-0 scale-100 opacity-100'
+                    : 'pointer-events-none -translate-y-1 scale-95 opacity-0'
+                }`}
+              >
+                <p
+                  role="presentation"
+                  className="px-3 pb-1 pt-1.5 text-xs font-medium text-slate-500 dark:text-slate-400"
+                >
+                  Laboratory
+                </p>
+                {subjects.map((subject, index) => {
+                  const selected = selectedLevel === 'JHS' && selectedJhsSubject === subject;
+                  return (
+                    <button
+                      key={subject}
+                      ref={(el) => {
+                        labItemRefs.current[index] = el;
+                      }}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => handleSelectLab(subject)}
+                      className={`flex min-h-11 w-full items-center justify-between rounded-md px-3 text-left text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+                        selected
+                          ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="inline-flex size-4 items-center justify-center">
+                          {selected && <Check size={16} aria-hidden="true" />}
+                        </span>
+                        {subject}
+                      </span>
+                      <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-slate-400">
+                        {counts.bySubject[subject]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Subject Dropdown (JHS only) */}
-          {selectedLevel === 'JHS' && (
-            <>
-              <div className="w-px h-7 bg-slate-200 dark:bg-slate-800" />
-
-              <div className="relative z-50" ref={dropdownRef}>
-                <button
-                  onClick={() => setIsSubjectDropdownOpen(!isSubjectDropdownOpen)}
-                  aria-haspopup="listbox"
-                  aria-expanded={isSubjectDropdownOpen}
-                  className="flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 active:scale-[0.97] transition-all duration-200"
-                >
-                  <Filter size={16} className="text-indigo-500" />
-                  {selectedJhsSubject}
-                  <ChevronDown
-                    size={16}
-                    className={`text-slate-400 transition-transform duration-300 ease-smooth ${
-                      isSubjectDropdownOpen ? 'rotate-180' : 'rotate-0'
-                    }`}
-                  />
-                </button>
-
-                {subjectMenu.mounted && (
-                  <div
-                    className={`absolute top-full left-0 mt-2 w-52 bg-white dark:bg-slate-900 rounded-xl p-2 z-50 shadow-xl border border-slate-200 dark:border-slate-700 origin-top transition-all duration-200 ease-smooth ${
-                      subjectMenu.visible
-                        ? 'opacity-100 translate-y-0 scale-100'
-                        : 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
-                    }`}
-                  >
-                    {subjects.map((subject) => (
-                      <button
-                        key={subject}
-                        onClick={() => {
-                          setSelectedJhsSubject(subject);
-                          setIsSubjectDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ${
-                          selectedJhsSubject === subject
-                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        {subject}
-                        {selectedJhsSubject === subject && (
-                          <Check size={16} className="text-indigo-600 dark:text-indigo-400" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+          <ScopeTab
+            label="SHS"
+            count={counts.shs}
+            active={selectedLevel === 'SHS'}
+            onClick={() => {
+              setSelectedLevel('SHS');
+              setIsLabMenuOpen(false);
+            }}
+          />
         </div>
 
-        {/* Search Bar */}
-        <div className="relative w-full md:w-80 group">
-          <Search
-            size={18}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-500 transition-colors duration-300"
-          />
-          <input
-            type="text"
-            placeholder="Search apparatus..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-11 pr-10 py-3 bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-300 shadow-sm"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-            >
-              <X size={16} />
-            </button>
-          )}
+        <div className="w-full pb-3 md:w-80">
+          <label htmlFor="apparatus-search" className="sr-only">
+            Search apparatus
+          </label>
+          <div className="relative">
+            <Search
+              size={16}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400"
+            />
+            <input
+              id="apparatus-search"
+              ref={searchRef}
+              type="text"
+              inputMode="search"
+              autoComplete="off"
+              spellCheck={false}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Search apparatus…"
+              className="h-11 w-full rounded-xl border border-[#8895aa] bg-white pl-10 pr-11 text-sm text-slate-900 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-0 top-0 grid size-11 place-items-center rounded-xl text-slate-500 outline-none transition-colors duration-150 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 dark:text-slate-400 dark:hover:text-slate-100"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-slate-300 px-1.5 text-xs text-slate-500 md:block dark:border-slate-600 dark:text-slate-400"
+              >
+                /
+              </kbd>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Grid Display */}
-      <div className="relative z-10">
-        {filteredItems.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {filteredItems.map((item, index) => (
-              <InventoryCard
-                key={item.id}
-                item={item}
-                index={index}
-                onClick={() => setSelectedId(item.id)}
-              />
-            ))}
+      {/* Category filter: All, Equipment, Tools, Accessories… with live counts for this group */}
+      <div role="group" aria-label="Filter by category" className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-xs font-medium text-slate-500 dark:text-slate-400">Category</span>
+        <CategoryChip
+          label="All"
+          count={scopeItems.length}
+          active={activeCategory === 'All'}
+          onClick={() => setCategory('All')}
+        />
+        {availableCategories.map((c) => (
+          <CategoryChip
+            key={c}
+            label={c}
+            count={categoryCounts[c] ?? 0}
+            active={activeCategory === c}
+            onClick={() => setCategory(c)}
+          />
+        ))}
+      </div>
+
+      {/* List frame */}
+      <div ref={frameRef} className="surface-frame scroll-mt-20 overflow-hidden">
+        {/* Column header */}
+        <div
+          className={`${INVENTORY_GRID} h-11 items-center gap-x-4 border-b border-slate-200 bg-slate-50 px-4 md:px-5 dark:border-slate-800 dark:bg-slate-800/40`}
+        >
+          <SortHeader label="Item" active={sort.key === 'name'} dir={sort.dir} onClick={() => handleSort('name')} />
+          <span className="hidden text-xs font-medium text-slate-500 md:block dark:text-slate-400">Tag</span>
+          <div className="hidden md:block">
+            <SortHeader
+              label="Category"
+              active={sort.key === 'category'}
+              dir={sort.dir}
+              onClick={() => handleSort('category')}
+            />
           </div>
+          <SortHeader
+            label="In stock"
+            alignEnd
+            active={sort.key === 'stock'}
+            dir={sort.dir}
+            onClick={() => handleSort('stock')}
+          />
+          <span aria-hidden="true" />
+        </div>
+
+        {/* Rows or the empty state, both inside the frame */}
+        {totalItems > 0 ? (
+          <ul key={listKey} className="list-enter divide-y divide-slate-200 dark:divide-slate-800">
+            {pageItems.map((item) => (
+              <InventoryRow key={item.id} item={item} onClick={() => setSelectedId(item.id)} />
+            ))}
+          </ul>
         ) : (
-          <div className="py-20 flex flex-col items-center justify-center text-center animate-fade-in-up">
-            <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800/50 rounded-2xl flex items-center justify-center mb-4 text-slate-400">
-              <Search size={28} />
-            </div>
-            <h3 className="text-slate-800 dark:text-slate-200 font-bold text-sm mb-1">No apparatus found</h3>
-            <p className="text-slate-500 dark:text-slate-400 text-xs max-w-[250px]">
-              We couldn't find anything matching your current filters and search criteria.
+          <div className="flex flex-col items-center px-6 py-16 text-center">
+            <Search size={24} aria-hidden="true" className="mb-3 text-slate-500 dark:text-slate-400" />
+            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              {trimmedQuery
+                ? `No apparatus matches “${trimmedQuery}”${activeCategory !== 'All' ? ` in ${activeCategory}` : ''}`
+                : 'Nothing is listed in this group yet'}
             </p>
+            <p className="mt-1 max-w-xs text-sm text-slate-600 dark:text-slate-400">
+              {trimmedQuery
+                ? 'Check the spelling, try fewer words, or pick another category or group.'
+                : 'Items added to this group will show up here.'}
+            </p>
+            {trimmedQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="mt-4 h-11 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 outline-none transition-[color,background-color,transform] duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.96] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Clear search
+              </button>
+            )}
           </div>
         )}
+
+        {/* Pagination: always rendered, disabled buttons keep their labels */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 md:px-5 dark:border-slate-800">
+          <p aria-live="polite" className="text-sm tabular-nums text-slate-600 dark:text-slate-400">
+            {totalItems === 0 ? 'No items' : `Showing ${rangeStart}–${rangeEnd} of ${totalItems}`}
+          </p>
+          <div className="flex items-center gap-2">
+            <PagerButton disabled={currentPage <= 1} onClick={() => goToPage(currentPage - 1)}>
+              Previous
+            </PagerButton>
+            <span className="px-1 text-sm tabular-nums text-slate-600 dark:text-slate-400">
+              Page {currentPage} of {totalPages}
+            </span>
+            <PagerButton disabled={currentPage >= totalPages} onClick={() => goToPage(currentPage + 1)}>
+              Next
+            </PagerButton>
+          </div>
+        </div>
       </div>
 
       {/* Modal: always rendered so it can animate out */}
@@ -208,6 +556,6 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
         onClose={() => setSelectedId(null)}
         onUpdateStock={handleUpdateStock}
       />
-    </div>
+    </section>
   );
 };
