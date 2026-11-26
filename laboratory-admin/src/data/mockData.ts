@@ -191,15 +191,45 @@ export const initialEquipment: EquipmentItem[] = [
   { id: 'SHS 1227', name: 'Refrigerator', category: 'Equipment', level: 'SHS', available: 1, total: 1, condition: 'Good', maintenanceDate: '2026-08-01' }
 ];
 
+// ---------------------------------------------------------------------------
+// Sample reservations & history. Dates are generated relative to today so the
+// calendar always has something to show. Replace with real data later.
+// ---------------------------------------------------------------------------
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+const isoDate = (daysFromToday: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromToday);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+
+const stamp = (daysFromToday: number, time: string) => `${isoDate(daysFromToday)} ${time}`;
+
 export const initialReservations: Reservation[] = [
-  { id: 'RES-102', studentName: 'Maria Santos', grade: 'Grade 10', section: 'Rizal', lab: 'Biology Laboratory', date: '2026-08-10', timeSlot: '10:30 AM - 12:00 PM', purpose: 'Cellular Structure Observation', requestedApparatus: 'Compound microscope (10 units)', status: 'Pending' },
-  { id: 'RES-103', studentName: 'Mark Reyes', grade: 'Grade 12', section: 'STEM B', lab: 'Chemistry Laboratory', date: '2026-08-11', timeSlot: '01:00 PM - 03:00 PM', purpose: 'Acid-Base Titration Lab', requestedApparatus: 'Beaker – 500 mL, Bunsen burner', status: 'Approved' },
-  { id: 'RES-104', studentName: 'Ana Gomez', grade: 'Grade 9', section: 'Bonifacio', lab: 'Physics Laboratory', date: '2026-08-12', timeSlot: '09:00 AM - 11:00 AM', purpose: 'Mass Measurement Experiment', requestedApparatus: 'Electronic balance (5 units)', status: 'Rejected' },
+  // Biology (two requests overlap today, so you can see side-by-side blocks)
+  { id: 'RES-105', studentName: 'Liza Mendoza', grade: 'Grade 9', section: 'Bonifacio', lab: 'Biology Laboratory', date: isoDate(0), timeSlot: '08:00 AM - 09:30 AM', purpose: 'Frog Dissection Demo', requestedApparatus: 'Dissecting kit (12 units)', status: 'Approved' },
+  { id: 'RES-102', studentName: 'Maria Santos', grade: 'Grade 10', section: 'Rizal', lab: 'Biology Laboratory', date: isoDate(0), timeSlot: '10:30 AM - 12:00 PM', purpose: 'Cellular Structure Observation', requestedApparatus: 'Compound microscope (10 units)', status: 'Pending' },
+  { id: 'RES-106', studentName: 'Paolo Bautista', grade: 'Grade 10', section: 'Mabini', lab: 'Biology Laboratory', date: isoDate(0), timeSlot: '11:00 AM - 01:00 PM', purpose: 'Plant Cell Slide Preparation', requestedApparatus: 'Glass slides (30 units)', status: 'Pending' },
+  { id: 'RES-107', studentName: 'Kyla Fernandez', grade: 'Grade 8', section: 'Luna', lab: 'Biology Laboratory', date: isoDate(2), timeSlot: '09:00 AM - 10:30 AM', purpose: 'Microscope Orientation', requestedApparatus: 'Compound microscope (8 units)', status: 'Approved' },
+  { id: 'RES-108', studentName: 'Diego Navarro', grade: 'Grade 11', section: 'STEM A', lab: 'Biology Laboratory', date: isoDate(5), timeSlot: '01:00 PM - 03:00 PM', purpose: 'Onion Root Tip Mitosis', requestedApparatus: 'Prepared slide set (6 units)', status: 'Pending' },
+
+  // Chemistry
+  { id: 'RES-111', studentName: 'Miguel Ramos', grade: 'Grade 12', section: 'STEM B', lab: 'Chemistry Laboratory', date: isoDate(-3), timeSlot: '02:00 PM - 04:00 PM', purpose: 'Calorimetry Practice', requestedApparatus: 'Calorimeter (10 units)', status: 'Approved' },
+  { id: 'RES-103', studentName: 'Mark Reyes', grade: 'Grade 12', section: 'STEM B', lab: 'Chemistry Laboratory', date: isoDate(1), timeSlot: '01:00 PM - 03:00 PM', purpose: 'Acid-Base Titration Lab', requestedApparatus: 'Beaker – 500 mL, Bunsen burner', status: 'Approved' },
+  { id: 'RES-110', studentName: 'Jessa Villanueva', grade: 'Grade 11', section: 'STEM A', lab: 'Chemistry Laboratory', date: isoDate(3), timeSlot: '08:30 AM - 10:30 AM', purpose: 'Flame Test Activity', requestedApparatus: 'Bunsen burner (8 units)', status: 'Pending' },
+  { id: 'RES-112', studentName: 'Carlos Garcia', grade: 'Grade 8', section: 'Luna', lab: 'Chemistry Laboratory', date: isoDate(8), timeSlot: '09:00 AM - 11:00 AM', purpose: 'Intro to Lab Safety', requestedApparatus: 'Goggles (20 units)', status: 'Approved' },
+
+  // Physics
+  { id: 'RES-115', studentName: 'Rafael Cruz', grade: 'Grade 12', section: 'STEM B', lab: 'Physics Laboratory', date: isoDate(-1), timeSlot: '08:00 AM - 09:30 AM', purpose: 'Free Fall Timing', requestedApparatus: 'Free fall apparatus (5 units)', status: 'Approved' },
+  { id: 'RES-113', studentName: 'Juan Dela Cruz', grade: 'Grade 11', section: 'STEM A', lab: 'Physics Laboratory', date: isoDate(0), timeSlot: '01:00 PM - 02:30 PM', purpose: "Ohm's Law Activity", requestedApparatus: 'Voltmeter, Ammeter (6 units each)', status: 'Approved' },
+  { id: 'RES-104', studentName: 'Ana Gomez', grade: 'Grade 9', section: 'Bonifacio', lab: 'Physics Laboratory', date: isoDate(2), timeSlot: '09:00 AM - 11:00 AM', purpose: 'Mass Measurement Experiment', requestedApparatus: 'Electronic balance (5 units)', status: 'Rejected' },
+  { id: 'RES-114', studentName: 'Bea Castillo', grade: 'Grade 10', section: 'Rizal', lab: 'Physics Laboratory', date: isoDate(6), timeSlot: '10:00 AM - 12:00 PM', purpose: 'Lens Focal Length Lab', requestedApparatus: 'Double convex lens (10 units)', status: 'Pending' },
 ];
 
 export const initialHistory: HistoryRecord[] = [
-  { id: 'HIS-501', dateTime: '2026-08-07 08:30 AM', studentName: 'Juan Dela Cruz', studentInfo: 'Grade 11 - STEM A', requestedItems: 'Laptop (15 units)', status: 'Ongoing' },
-  { id: 'HIS-502', dateTime: '2026-08-07 10:15 AM', studentName: 'Maria Santos', studentInfo: 'Grade 10 - Rizal', requestedItems: 'Compound microscope (10 units)', status: 'Pending' },
-  { id: 'HIS-503', dateTime: '2026-08-06 02:00 PM', studentName: 'Mark Reyes', studentInfo: 'Grade 12 - STEM B', requestedItems: 'Electromagnetism kit', status: 'Already Done' },
-  { id: 'HIS-504', dateTime: '2026-08-05 09:00 AM', studentName: 'Carlos Garcia', studentInfo: 'Grade 8 - Luna', requestedItems: 'Beaker – 500 mL (20 units)', status: 'Already Done' },
+  { id: 'HIS-501', dateTime: stamp(0, '08:00 AM'), studentName: 'Liza Mendoza', studentInfo: 'Grade 9 - Bonifacio', requestedItems: 'Dissecting kit (12 units)', status: 'Ongoing' },
+  { id: 'HIS-502', dateTime: stamp(0, '07:45 AM'), studentName: 'Maria Santos', studentInfo: 'Grade 10 - Rizal', requestedItems: 'Compound microscope (10 units)', status: 'Pending' },
+  { id: 'HIS-503', dateTime: stamp(-1, '02:00 PM'), studentName: 'Mark Reyes', studentInfo: 'Grade 12 - STEM B', requestedItems: 'Electromagnetism kit', status: 'Already Done' },
+  { id: 'HIS-504', dateTime: stamp(-2, '09:00 AM'), studentName: 'Carlos Garcia', studentInfo: 'Grade 8 - Luna', requestedItems: 'Beaker – 500 mL (20 units)', status: 'Already Done' },
 ];
+

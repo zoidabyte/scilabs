@@ -1,10 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { GlassCard } from '../GlassCard';
-import { StatusBadge } from '../StatusBadge';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Check } from 'lucide-react';
 import { ReservationModal } from '../ReservationModal';
+import { ScheduleCalendar } from '../ScheduleCalendar';
 import { usePresence } from '../../hooks/usePresence';
-import type { Reservation, LabName, ScheduleStatusFilter } from '../../types';
-import { ChevronDown, Check, Calendar, Clock, FlaskConical, SlidersHorizontal } from 'lucide-react';
+import type { Reservation, ReservationStatus, LabName, ScheduleStatusFilter } from '../../types';
+import {
+  formatClock,
+  fromDateKey,
+  parseTimeSlot,
+  relativeDayLabel,
+  startOfMonth,
+  toDateKey,
+} from '../../utils/schedule';
 
 interface LabScheduleProps {
   reservations: Reservation[];
@@ -12,206 +19,330 @@ interface LabScheduleProps {
 }
 
 const labs: LabName[] = ['Biology Laboratory', 'Chemistry Laboratory', 'Physics Laboratory'];
-
 const statusOptions: ScheduleStatusFilter[] = ['All', 'Approved', 'Pending', 'Rejected'];
+
+// Needs-action first, then by date and time
+const statusRank: Record<ReservationStatus, number> = { Pending: 0, Approved: 1, Rejected: 2 };
+
+const statusText: Record<ReservationStatus, string> = {
+  Approved: 'text-emerald-700 dark:text-emerald-400',
+  Pending: 'text-amber-700 dark:text-amber-400',
+  Rejected: 'text-rose-700 dark:text-rose-400',
+};
+
+const startMinutes = (res: Reservation) => parseTimeSlot(res.timeSlot)?.start ?? 0;
+
+const timeLabel = (res: Reservation) => {
+  const range = parseTimeSlot(res.timeSlot);
+  return range ? `${formatClock(range.start)} – ${formatClock(range.end)}` : res.timeSlot;
+};
+
+/* ---------- Laboratory picker (solid pop-up, closes smoothly) ---------- */
+
+interface LabPickerProps {
+  value: LabName;
+  counts: Record<LabName, number>;
+  onChange: (lab: LabName) => void;
+}
+
+const LabPicker: React.FC<LabPickerProps> = ({ value, counts, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const menu = usePresence(open, 160);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!menu.visible) return;
+    itemRefs.current[Math.max(0, labs.indexOf(value))]?.focus();
+  }, [menu.visible]);
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown' && !open) {
+      e.preventDefault();
+      setOpen(true);
+    }
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = itemRefs.current.filter((el): el is HTMLButtonElement => el !== null);
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === 'ArrowDown' ? (current + 1) % items.length : (current - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={handleTriggerKeyDown}
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#8895aa] bg-white px-3.5 text-sm font-medium text-slate-900 outline-none transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-slate-500 focus-visible:border-indigo-500 focus-visible:ring-4 focus-visible:ring-indigo-500/15 active:scale-[0.99] dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-400"
+      >
+        <span className="truncate">{value}</span>
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className={`shrink-0 text-slate-500 transition-transform duration-200 ease-out dark:text-slate-400 ${
+            open ? 'rotate-180' : 'rotate-0'
+          }`}
+        />
+      </button>
+
+      {menu.mounted && (
+        <div
+          role="menu"
+          aria-label="Choose laboratory"
+          onKeyDown={handleMenuKeyDown}
+          className={`absolute inset-x-0 top-full z-40 mt-1 origin-top rounded-xl bg-white p-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.07)] ring-1 ring-slate-900/10 transition-[opacity,transform] duration-150 ease-out dark:bg-slate-900 dark:ring-white/10 ${
+            menu.visible ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-95 opacity-0'
+          }`}
+        >
+          {labs.map((lab, index) => {
+            const selected = lab === value;
+            return (
+              <button
+                key={lab}
+                ref={(el) => {
+                  itemRefs.current[index] = el;
+                }}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                onClick={() => {
+                  onChange(lab);
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                }}
+                className={`flex min-h-11 w-full items-center justify-between rounded-md px-3 text-left text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+                  selected
+                    ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span className="inline-flex size-4 items-center justify-center">
+                    {selected && <Check size={16} aria-hidden="true" />}
+                  </span>
+                  {lab}
+                </span>
+                <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-slate-400">
+                  {counts[lab]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ---------- Page ---------- */
 
 export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReservations }) => {
   const [selectedLab, setSelectedLab] = useState<LabName>('Biology Laboratory');
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
 
+  // The calendar opens on the current month with today selected
+  const [viewMonth, setViewMonth] = useState(() => startOfMonth(new Date()));
+  const [selectedDay, setSelectedDay] = useState(() => toDateKey(new Date()));
+
   // Store only the id; read the live reservation so the modal is never stale
   const [selectedResId, setSelectedResId] = useState<string | null>(null);
   const selectedRes = reservations.find((r) => r.id === selectedResId) ?? null;
 
-  const [isLabDropdownOpen, setIsLabDropdownOpen] = useState(false);
-  const labMenu = usePresence(isLabDropdownOpen, 200);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const todayKey = toDateKey(new Date());
 
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsLabDropdownOpen(false);
-      }
+  const labCounts = useMemo(() => {
+    const counts: Record<LabName, number> = {
+      'Biology Laboratory': 0,
+      'Chemistry Laboratory': 0,
+      'Physics Laboratory': 0,
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    for (const r of reservations) counts[r.lab] += 1;
+    return counts;
+  }, [reservations]);
 
-  const filteredReservations = reservations.filter((res) => {
-    const matchesLab = res.lab === selectedLab;
-    const matchesStatus = statusFilter === 'All' ? true : res.status === statusFilter;
-    return matchesLab && matchesStatus;
-  });
+  const labReservations = useMemo(
+    () => reservations.filter((r) => r.lab === selectedLab),
+    [reservations, selectedLab]
+  );
+
+  // Requests list: everything people asked for in this lab (respecting the status filter)
+  const requestList = useMemo(() => {
+    const filtered =
+      statusFilter === 'All' ? labReservations : labReservations.filter((r) => r.status === statusFilter);
+    return [...filtered].sort(
+      (a, b) =>
+        statusRank[a.status] - statusRank[b.status] ||
+        a.date.localeCompare(b.date) ||
+        startMinutes(a) - startMinutes(b)
+    );
+  }, [labReservations, statusFilter]);
+
+  // Calendar: what's actually scheduled. Rejected requests are only drawn if you filter for them.
+  const calendarReservations = useMemo(
+    () =>
+      labReservations.filter((r) => (statusFilter === 'All' ? r.status !== 'Rejected' : r.status === statusFilter)),
+    [labReservations, statusFilter]
+  );
+
+  const pendingCount = labReservations.filter((r) => r.status === 'Pending').length;
 
   const handleUpdateStatus = (id: string, newStatus: 'Approved' | 'Rejected') => {
     setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
   };
 
+  // Opening a request from the list also jumps the calendar to its day
+  const openFromList = (res: Reservation) => {
+    setSelectedResId(res.id);
+    setViewMonth(startOfMonth(fromDateKey(res.date)));
+    setSelectedDay(res.date);
+  };
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      {/* Left Control Panel */}
-      <GlassCard className="relative z-20 p-6 space-y-6 lg:col-span-1 h-fit border border-white/60 dark:border-slate-800/80 shadow-xl">
-        <div className="flex items-center gap-2.5 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
-          <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-            <SlidersHorizontal size={18} />
-          </div>
-          <h2 className="font-bold text-slate-900 dark:text-white text-base">Schedule Controls</h2>
-        </div>
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[360px_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
+      {/* Controls */}
+      <section
+        aria-label="Schedule controls"
+        className="surface-frame relative z-20 space-y-5 p-5 xl:col-start-1 xl:row-start-1"
+      >
+        <h2 className="text-base font-semibold text-slate-900 dark:text-white">Schedule controls</h2>
 
-        {/* Lab Dropdown */}
         <div className="space-y-2">
-          <label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Select Laboratory
-          </label>
-
-          <div className="relative" ref={dropdownRef}>
-            <button
-              type="button"
-              onClick={() => setIsLabDropdownOpen(!isLabDropdownOpen)}
-              aria-haspopup="listbox"
-              aria-expanded={isLabDropdownOpen}
-              className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-indigo-500/50 active:scale-[0.98] transition-all duration-200 focus:outline-none"
-            >
-              <div className="flex items-center gap-2.5 truncate">
-                <FlaskConical size={16} className="text-indigo-500 shrink-0" />
-                <span className="truncate">{selectedLab}</span>
-              </div>
-              <ChevronDown
-                size={16}
-                className={`text-slate-400 shrink-0 transition-transform duration-300 ease-smooth ${
-                  isLabDropdownOpen ? 'rotate-180' : 'rotate-0'
-                }`}
-              />
-            </button>
-
-            {labMenu.mounted && (
-              <div
-                className={`absolute top-full left-0 right-0 mt-2 bg-white dark:bg-slate-900 rounded-2xl p-1.5 z-50 border border-slate-200 dark:border-slate-700 shadow-xl origin-top transition-all duration-200 ease-smooth ${
-                  labMenu.visible
-                    ? 'opacity-100 translate-y-0 scale-100'
-                    : 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
-                }`}
-              >
-                {labs.map((lab) => (
-                  <button
-                    key={lab}
-                    onClick={() => {
-                      setSelectedLab(lab);
-                      setIsLabDropdownOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-semibold transition-colors duration-150 ${
-                      selectedLab === lab
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span className="truncate">{lab}</span>
-                    {selectedLab === lab && <Check size={14} className="shrink-0" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Laboratory</span>
+          <LabPicker value={selectedLab} counts={labCounts} onChange={setSelectedLab} />
         </div>
 
-        {/* Status Filter */}
-        <div className="space-y-2 pt-2">
-          <label className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            Filter Status
-          </label>
-
-          <div className="p-1 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl grid grid-cols-2 gap-1">
+        <div className="space-y-2">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Status</span>
+          <div
+            role="group"
+            aria-label="Filter by status"
+            className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
+          >
             {statusOptions.map((s) => (
               <button
                 key={s}
+                type="button"
+                aria-pressed={statusFilter === s}
                 onClick={() => setStatusFilter(s)}
-                className={`py-2 rounded-lg text-xs font-bold active:scale-95 transition-all duration-300 ease-smooth ${
+                className={`h-11 rounded-lg px-1 text-xs font-medium outline-none transition-[color,background-color,box-shadow,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 active:scale-[0.96] ${
                   statusFilter === s
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 {s}
               </button>
             ))}
           </div>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Rejected requests stay in the list but aren’t drawn on the calendar.
+          </p>
         </div>
-      </GlassCard>
+      </section>
 
-      {/* Right Schedule Canvas */}
-      <GlassCard className="relative z-10 p-6 lg:col-span-3 space-y-5 border border-white/60 dark:border-slate-800/80 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
-          <div>
-            <h2 className="font-bold text-slate-900 dark:text-white text-lg tracking-tight">{selectedLab}</h2>
-            <p className="text-xs font-medium text-slate-400">Scheduled Sessions & Reservations</p>
-          </div>
-          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 w-fit">
-            {filteredReservations.length} {filteredReservations.length === 1 ? 'Session' : 'Sessions'}
-          </span>
-        </div>
+      {/* Calendar (second in the source so it sits above the list on small screens) */}
+      <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <ScheduleCalendar
+          labName={selectedLab}
+          reservations={calendarReservations}
+          showRejected={statusFilter === 'Rejected'}
+          viewMonth={viewMonth}
+          onViewMonthChange={setViewMonth}
+          selectedDay={selectedDay}
+          onSelectDay={setSelectedDay}
+          onOpenReservation={setSelectedResId}
+        />
+      </div>
 
-        <div className="space-y-3">
-          {filteredReservations.length > 0 ? (
-            filteredReservations.map((res, index) => (
-              <div
-                key={res.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setSelectedResId(res.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedResId(res.id);
-                  }
-                }}
-                style={{ animationDelay: `${Math.min(index, 12) * 50}ms` }}
-                className="animate-fade-in-up group p-4 rounded-2xl bg-white/50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 hover:border-indigo-500/40 dark:hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.995] cursor-pointer transition-all duration-300 ease-smooth flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-slate-800 dark:text-slate-100 text-sm group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                      {res.studentName}
-                    </span>
-                    <span className="text-xs font-medium text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                      {res.grade} - {res.section}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5">
-                    <FlaskConical size={13} className="shrink-0" />
-                    <span className="break-words">{res.purpose}</span>
-                  </p>
-
-                  <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-0.5">
-                    <span className="flex items-center gap-1">
-                      <Calendar size={12} />
-                      {res.date}
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <Clock size={12} />
-                      {res.timeSlot}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="shrink-0 self-start sm:self-center">
-                  <StatusBadge status={res.status} />
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="py-16 flex flex-col items-center justify-center text-center animate-fade-in-up">
-              <div className="w-14 h-14 bg-slate-100 dark:bg-slate-800/50 rounded-2xl flex items-center justify-center mb-3 text-slate-400">
-                <Calendar size={24} />
-              </div>
-              <p className="text-slate-800 dark:text-slate-200 font-bold text-sm">No reservations found</p>
-              <p className="text-slate-400 text-xs mt-1">There are no schedule entries matching this filter criteria.</p>
-            </div>
+      {/* Requests under the controls */}
+      <section
+        aria-label="Reservation requests"
+        className="surface-frame relative z-10 overflow-hidden xl:col-start-1 xl:row-start-2 xl:self-start"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+            Requests <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">{requestList.length}</span>
+          </h2>
+          {pendingCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+              <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+              {pendingCount} pending
+            </span>
           )}
         </div>
-      </GlassCard>
+
+        {requestList.length > 0 ? (
+          <ul className="max-h-[28rem] divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800">
+            {requestList.map((res) => (
+              <li key={res.id}>
+                <button
+                  type="button"
+                  onClick={() => openFromList(res)}
+                  aria-label={`${res.studentName}, ${res.purpose}, ${relativeDayLabel(res.date, todayKey)} ${timeLabel(res)}, ${res.status}. Open request`}
+                  className="flex min-h-16 w-full flex-col gap-0.5 px-5 py-3 text-left outline-none transition-colors duration-150 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 dark:hover:bg-slate-800/50 dark:focus-visible:bg-slate-800/50"
+                >
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {res.studentName}
+                    </span>
+                    <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${statusText[res.status]}`}>
+                      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                      {res.status}
+                    </span>
+                  </span>
+                  <span className="line-clamp-1 text-sm text-slate-700 dark:text-slate-300">{res.purpose}</span>
+                  <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                    {res.grade} - {res.section} · {relativeDayLabel(res.date, todayKey)} · {timeLabel(res)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">No requests</p>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              {statusFilter === 'All'
+                ? `Nobody has requested the ${selectedLab} yet.`
+                : `No ${statusFilter.toLowerCase()} requests for the ${selectedLab}.`}
+            </p>
+            {statusFilter !== 'All' && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter('All')}
+                className="mt-4 h-11 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 outline-none transition-[color,background-color,transform] duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.96] dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Show all statuses
+              </button>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Modal: always rendered so it can animate out */}
       <ReservationModal
