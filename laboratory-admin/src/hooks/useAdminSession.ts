@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { get, ref } from 'firebase/database';
-import { auth, db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase.ts';
 
 export type AdminSession =
   | { status: 'loading' }

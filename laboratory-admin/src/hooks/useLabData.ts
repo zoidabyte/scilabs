@@ -1,4 +1,4 @@
-import { useRealtimeList } from './useRealtimeList';
+import { useRealtimeList } from '../lib/useRealtimeList';
 import type { EquipmentItem, HistoryRecord, Reservation } from '../types';
 
 /** Everything the admin screens need, kept live from the Realtime Database. */

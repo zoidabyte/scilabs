@@ -9,7 +9,7 @@ import { Sidebar } from './components/Sidebar';
 import { AuthGate, SetupNotice } from './components/AuthGate';
 import { SeedPrompt } from './components/SeedPrompt';
 import { isPermissionDenied } from './lib/errors';
-import { firebaseReady, missingFirebaseEnv } from './lib/firebase';
+import { firebaseReady, missingFirebaseEnv } from './lib/firebase.ts';
 import { signOutUser } from './hooks/useAdminSession';
 import { useLabData } from './hooks/useLabData';
 import type { NavPage } from './types';

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { FirebaseError } from 'firebase/app';
 import { signInWithEmailAndPassword, type User } from 'firebase/auth';
 import { FlaskConical } from 'lucide-react';
-import { auth } from '../lib/firebase';
+import { auth } from '../lib/firebase.ts';
 import { signOutUser, useAdminSession } from '../hooks/useAdminSession';
 
 const primaryButton =

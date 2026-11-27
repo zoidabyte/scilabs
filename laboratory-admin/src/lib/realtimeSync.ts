@@ -1,5 +1,5 @@
 import { ref, runTransaction, update } from 'firebase/database';
-import { db } from './firebase';
+import { db } from './firebase.ts';
 import { clean, fieldsOf, planListWrites, type ListWriteOptions } from './listDiff';
 
 type Json = Record<string, unknown>;

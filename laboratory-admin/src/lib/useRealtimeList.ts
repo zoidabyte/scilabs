@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { onValue, ref } from 'firebase/database';
-import { db } from '../lib/firebase';
+import { db } from '../lib/firebase.ts';
 import { isPermissionDenied } from '../lib/errors';
 import { writeListDiff } from '../lib/realtimeSync';
 import type { ListWriteOptions } from '../lib/listDiff';
 
-/**
- * Live list from the Realtime Database, shaped like a normal React `useState` list.
- *
- * `setItems` works exactly like a state setter (including `setItems(prev => prev.map(...))`),
- * but instead of changing local state it works out what changed and writes only that to
- * the database. The database then pushes the new list back, so every screen stays in sync.
- * Writes show up instantly on this device and are rolled back automatically if the
- * database refuses them.
- */
 export function useRealtimeList<T extends { id: string }>(path: string, options: ListWriteOptions = {}) {
   const [items, setItemsState] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
