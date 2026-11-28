@@ -1,0 +1,144 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ClipboardList, FlaskConical, Calendar, Package } from 'lucide-react';
+import { BorrowTab } from './BorrowTab';
+import { MyRequestsTab } from './MyRequestsTab';
+import { ReserveTab } from './ReserveTab';
+import { useBasket, useStudentData } from './hooks';
+import { loadProfile, saveProfile } from './storage';
+import type { RequestedItem, StudentProfile, StudentRequest } from './types';
+
+type Tab = 'borrow' | 'reserve' | 'requests';
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+const TABS: Array<{ id: Tab; label: string; icon: typeof Package }> = [
+  { id: 'borrow', label: 'Borrow', icon: Package },
+  { id: 'reserve', label: 'Reserve', icon: Calendar },
+  { id: 'requests', label: 'Requests', icon: ClipboardList },
+];
+
+/** The page students reach from the QR code at /student. No sign-in, built for phones. */
+export default function StudentApp() {
+  const data = useStudentData();
+  const basket = useBasket();
+  const [tab, setTab] = useState<Tab>('borrow');
+  const [profile, setProfile] = useState<StudentProfile>(loadProfile);
+
+  useEffect(() => {
+    document.title = 'Student · Science Laboratories';
+  }, []);
+
+  // Remember name, grade and section on this phone
+  useEffect(() => {
+    saveProfile(profile);
+  }, [profile]);
+
+  const switchTab = (next: Tab) => {
+    setTab(next);
+    window.scrollTo({ top: 0 });
+  };
+
+  const basketItems: RequestedItem[] = useMemo(
+    () =>
+      Object.entries(basket.qtyById)
+        .flatMap(([id, qty]) => {
+          const item = data.equipment.find((e) => e.id === id);
+          return item ? [{ id, name: item.name, qty }] : [];
+        })
+        .sort((a, b) => collator.compare(a.name, b.name)),
+    [basket.qtyById, data.equipment]
+  );
+
+  const handleSubmit = (request: StudentRequest, student: StudentProfile) => {
+    data.submit(request);
+    setProfile(student);
+    basket.clear();
+  };
+
+  const handleProfileChange = (patch: Partial<StudentProfile>) => setProfile((p) => ({ ...p, ...patch }));
+
+  return (
+    <div className="mx-auto min-h-dvh w-full max-w-md">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 dark:border-slate-800 dark:bg-slate-950/95">
+        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white">
+          <FlaskConical size={18} aria-hidden="true" />
+        </div>
+        <p className="text-base font-semibold text-slate-900 dark:text-white">Science Laboratories</p>
+      </header>
+
+      {/* All three screens stay mounted, so switching tabs never loses what you typed */}
+      <main className="px-4 pb-28 pt-5">
+        <section hidden={tab !== 'borrow'} aria-label="Borrow apparatus">
+          <BorrowTab
+            equipment={data.equipment}
+            basket={basket}
+            basketItems={basketItems}
+            profile={profile}
+            onProfileChange={handleProfileChange}
+            onSubmit={handleSubmit}
+            onViewRequests={() => switchTab('requests')}
+          />
+        </section>
+
+        <section hidden={tab !== 'reserve'} aria-label="Reserve a laboratory">
+          <ReserveTab
+            getBusy={data.getBusy}
+            basketItems={basketItems}
+            profile={profile}
+            onProfileChange={handleProfileChange}
+            onSubmit={handleSubmit}
+            onViewRequests={() => switchTab('requests')}
+            onGoBorrow={() => switchTab('borrow')}
+          />
+        </section>
+
+        <section hidden={tab !== 'requests'} aria-label="My requests">
+          <MyRequestsTab
+            requests={data.requests}
+            onBorrow={() => switchTab('borrow')}
+            onReserve={() => switchTab('reserve')}
+          />
+        </section>
+      </main>
+
+      <nav
+        aria-label="Student pages"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-800 dark:bg-slate-950"
+      >
+        <div className="mx-auto grid h-16 max-w-md grid-cols-3">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            const count = id === 'requests' ? data.requests.length : id === 'borrow' ? basket.count : 0;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => switchTab(id)}
+                aria-current={active ? 'page' : undefined}
+                aria-label={count > 0 ? `${label}, ${count}` : label}
+                className={`relative flex flex-col items-center justify-center gap-1 text-xs font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${
+                  active
+                    ? 'text-indigo-700 dark:text-indigo-300'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <span className="relative">
+                  <Icon size={22} aria-hidden="true" />
+                  {count > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-3.5 -top-2 min-w-5 rounded-full bg-indigo-600 px-1 text-center text-xs font-medium leading-5 tabular-nums text-white"
+                    >
+                      {count}
+                    </span>
+                  )}
+                </span>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
