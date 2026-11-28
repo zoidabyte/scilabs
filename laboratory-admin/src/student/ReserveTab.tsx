@@ -44,14 +44,31 @@ const buildDays = (from: Date, nowMinutes: number): string[] => {
   return keys;
 };
 
-/** "HH:MM" from a time input to minutes from midnight. */
-const parseTime = (v: string): number | null => {
-  const m = /^(\d{2}):(\d{2})$/.exec(v);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+/**
+ * Reads typed times such as "9", "9am", "9:30 AM", "930" or "14:00" into minutes from midnight.
+ * Without AM/PM, 7–11 is morning, 12 is noon and 1–6 is afternoon.
+ */
+const parseTypedTime = (raw: string): number | null => {
+  const m = /^(\d{1,2})(?::?(\d{2}))?\s*([ap])?\.?(?:m\.?)?$/i.exec(raw.trim());
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  const ap = m[3]?.toLowerCase();
+  if (min > 59) return null;
+  if (ap) {
+    if (h < 1 || h > 12) return null;
+    if (ap === 'p' && h !== 12) h += 12;
+    if (ap === 'a' && h === 12) h = 0;
+  } else if (h > 23) {
+    return null;
+  } else if (h >= 1 && h <= 6) {
+    h += 12;
+  }
+  return h * 60 + min;
 };
 
-const timeInputBase =
-  'h-12 w-full rounded-lg border bg-white px-3 text-base tabular-nums text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100';
+const inputClass =
+  'h-12 w-full rounded-lg border bg-white px-3 text-base text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100';
 
 const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
@@ -174,6 +191,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const [date, setDate] = useState(openDays[0] ?? todayKey);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [timeTouched, setTimeTouched] = useState(false);
   const [codeTag, setCodeTag] = useState('');
   const [codename, setCodename] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -193,23 +211,39 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   }, [step]);
 
   const busy = lab ? getBusy(lab, date) : [];
-  const startMin = parseTime(startTime);
-  const endMin = parseTime(endTime);
+  const startMin = parseTypedTime(startTime);
+  const endMin = parseTypedTime(endTime);
+  const startInvalid = startTime.trim() !== '' && startMin === null;
+  const endInvalid = endTime.trim() !== '' && endMin === null;
 
   let timeError = '';
   if (startMin !== null && endMin !== null) {
     if (startMin < OPEN_MIN || endMin > CLOSE_MIN) {
-      timeError = `Choose times between ${formatClock(OPEN_MIN)} and ${formatClock(CLOSE_MIN)}.`;
+      timeError = `Times must be between ${formatClock(OPEN_MIN)} and ${formatClock(CLOSE_MIN)}.`;
     } else if (endMin <= startMin) {
       timeError = 'End time must be after the start time.';
     } else if (date === todayKey && startMin <= nowMinutes) {
       timeError = 'That start time has already passed.';
     } else if (busy.some((b) => startMin < b.end && endMin > b.start)) {
-      timeError = 'This overlaps an existing booking. Check the booked times above.';
+      timeError = 'This overlaps an existing booking. Please check the booked times above.';
     }
   }
-  // Only a complete, valid range counts as chosen
   const chosen = startMin !== null && endMin !== null && !timeError ? { start: startMin, end: endMin } : null;
+
+  // Show a tidy time (e.g. "9:30 AM") once the student leaves the box
+  const handleTimeBlur = (min: number | null, set: (v: string) => void) => {
+    setTimeTouched(true);
+    if (min !== null) set(formatClock(min));
+  };
+
+  const message = !timeTouched
+    ? ''
+    : startInvalid
+      ? 'Enter a valid start time, for example 9:00 AM.'
+      : endInvalid
+        ? 'Enter a valid end time, for example 11:00 AM.'
+        : timeError;
+
   const sortedBusy = [...busy].sort((a, b) => a.start - b.start);
 
   const details: DetailsInput = { ...profile, purpose };
@@ -262,6 +296,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     setLab(null);
     setStartTime('');
     setEndTime('');
+    setTimeTouched(false);
     setCodeTag('');
     setCodename('');
     setPurpose('');
@@ -491,13 +526,16 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
               </label>
               <input
                 id="reserve-start-time"
-                type="time"
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                placeholder="e.g. 9:00 AM"
                 value={startTime}
-                min="07:00"
-                max="18:00"
-                aria-invalid={timeError ? true : undefined}
+                aria-invalid={message && (startInvalid || timeError) ? true : undefined}
+                aria-describedby={message ? 'reserve-time-message' : undefined}
                 onChange={(e) => setStartTime(e.target.value)}
-                className={`${timeInputBase} ${timeError ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'}`}
+                onBlur={() => handleTimeBlur(startMin, setStartTime)}
+                className={`${inputClass} ${message && (startInvalid || timeError) ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'}`}
               />
             </div>
             <div className="space-y-1">
@@ -506,27 +544,22 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
               </label>
               <input
                 id="reserve-end-time"
-                type="time"
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                placeholder="e.g. 11:00 AM"
                 value={endTime}
-                min="07:00"
-                max="18:00"
-                aria-invalid={timeError ? true : undefined}
+                aria-invalid={message && (endInvalid || timeError) ? true : undefined}
+                aria-describedby={message ? 'reserve-time-message' : undefined}
                 onChange={(e) => setEndTime(e.target.value)}
-                className={`${timeInputBase} ${timeError ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'}`}
+                onBlur={() => handleTimeBlur(endMin, setEndTime)}
+                className={`${inputClass} ${message && (endInvalid || timeError) ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'}`}
               />
             </div>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Open {formatClock(OPEN_MIN)} – {formatClock(CLOSE_MIN)}, including Saturdays and Sundays.
-          </p>
-          {timeError && (
-            <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">
-              {timeError}
-            </p>
-          )}
-          {chosen && (
-            <p aria-live="polite" className="text-base font-medium tabular-nums text-slate-900 dark:text-slate-100">
-              {formatClock(chosen.start)} – {formatClock(chosen.end)}
+          {message && (
+            <p id="reserve-time-message" role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">
+              {message}
             </p>
           )}
         </div>
