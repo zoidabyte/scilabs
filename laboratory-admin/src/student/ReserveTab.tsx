@@ -27,6 +27,9 @@ const dayMedium = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 's
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/** Suggested codes for the left box. Students can still type any other code. */
+const RESEARCH_CODES = ['RIM', 'LS', 'SIE', 'MCS'];
+
 const OPEN_MIN = 7 * 60; // 7:00 AM
 const CLOSE_MIN = 18 * 60; // 6:00 PM
 const DAYS_AHEAD = 60;
@@ -171,6 +174,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const [date, setDate] = useState(openDays[0] ?? todayKey);
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [codeTag, setCodeTag] = useState('');
   const [codename, setCodename] = useState('');
   const [purpose, setPurpose] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -240,7 +244,8 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       status: 'Pending',
       student,
       purpose: purpose.trim(),
-      researchCodename: codename.trim() || undefined,
+      researchCodename:
+        [codeTag.trim().toUpperCase(), codename.trim()].filter(Boolean).join(' | ') || undefined,
       items: basketItems,
       lab,
       date,
@@ -257,6 +262,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     setLab(null);
     setStartTime('');
     setEndTime('');
+    setCodeTag('');
     setCodename('');
     setPurpose('');
     setAttempted(false);
@@ -287,7 +293,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
           </p>
           {submitted.researchCodename && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Research codename: {submitted.researchCodename}
+              Research: {submitted.researchCodename}
             </p>
           )}
           <p className="text-sm text-slate-600 dark:text-slate-400">{submitted.purpose}</p>
@@ -363,21 +369,55 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
           )}
         </section>
 
-        <section aria-label="Research codename" className={`${card} space-y-2`}>
-          <label htmlFor="reserve-codename" className="block text-base font-medium text-slate-900 dark:text-slate-100">
-            Research codename <span className="font-normal text-slate-600 dark:text-slate-400">(if applicable)</span>
-          </label>
-          <input
-            id="reserve-codename"
-            type="text"
-            value={codename}
-            onChange={(e) => setCodename(e.target.value)}
-            maxLength={60}
-            autoComplete="off"
-            placeholder="e.g. Project Kalikasan"
-            className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-          />
-          <p className="text-sm text-slate-600 dark:text-slate-400">Leave blank if this isn’t for a research project.</p>
+        <section aria-label="Research" className={`${card} space-y-2`}>
+          <p className="text-base font-medium text-slate-900 dark:text-slate-100">
+            Research <span className="font-normal text-slate-600 dark:text-slate-400">(if applicable)</span>
+          </p>
+          <div className="flex items-end gap-3">
+            <div className="w-28 shrink-0 space-y-1">
+              <label htmlFor="reserve-code" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Code
+              </label>
+              <input
+                id="reserve-code"
+                type="text"
+                list="reserve-code-list"
+                value={codeTag}
+                onChange={(e) => setCodeTag(e.target.value)}
+                maxLength={10}
+                autoComplete="off"
+                autoCapitalize="characters"
+                placeholder="RIM"
+                className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base uppercase text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+              <datalist id="reserve-code-list">
+                {RESEARCH_CODES.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+            <span aria-hidden="true" className="flex h-12 items-center text-xl text-slate-400 dark:text-slate-600">
+              |
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <label htmlFor="reserve-codename" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Codename
+              </label>
+              <input
+                id="reserve-codename"
+                type="text"
+                value={codename}
+                onChange={(e) => setCodename(e.target.value)}
+                maxLength={60}
+                autoComplete="off"
+                placeholder="e.g. Kalikasan"
+                className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Pick or type a code, then add the codename. Leave both blank if this isn’t for research.
+          </p>
         </section>
 
         <section aria-label="Your details" className={card}>
