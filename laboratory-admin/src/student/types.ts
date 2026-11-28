@@ -42,5 +42,6 @@ export interface LabRequest extends BaseRequest {
   end: number;
   /** Optional research project codename, if the reservation is for research. */
   researchCodename?: string;
+  additionalStudents?: StudentProfile[];
 }
 export type StudentRequest = BorrowRequest | LabRequest;

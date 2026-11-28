@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import type { LabName } from '../types';
 import { formatClock, fromDateKey, toDateKey } from '../utils/schedule';
 import { SYNC_ENABLED } from './hooks';
@@ -65,6 +65,18 @@ const isInvalidParts = (t: TimeParts) =>
   (t.h === '' && t.m !== '') || (t.h !== '' && partsToMinutes(t) === null);
 
 const inputClass =
+  'h-12 w-full rounded-lg border bg-white px-3 text-base text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100';
+
+const MAX_EXTRA = 5;
+
+interface ExtraStudent {
+  key: number;
+  name: string;
+  grade: string;
+  section: string;
+}
+
+const extraInputClass =
   'h-12 w-full rounded-lg border bg-white px-3 text-base text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100';
 
 interface TimeFieldsProps {
@@ -261,6 +273,8 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const [timeTouched, setTimeTouched] = useState(false);
   const [codeTag, setCodeTag] = useState('');
   const [codename, setCodename] = useState('');
+  const [extras, setExtras] = useState<ExtraStudent[]>([]);
+  const extraKey = useRef(0);
   const [purpose, setPurpose] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<LabRequest | null>(null);
@@ -322,11 +336,25 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     if (nextPurpose !== undefined) setPurpose(nextPurpose);
   };
 
+  const addExtra = () => {
+    const key = ++extraKey.current;
+    setExtras((list) => [...list, { key, name: '', grade: '', section: '' }]);
+  };
+  const updateExtra = (key: number, patch: Partial<ExtraStudent>) =>
+    setExtras((list) => list.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  const removeExtra = (key: number) => setExtras((list) => list.filter((x) => x.key !== key));
+  const extraMissing = (x: ExtraStudent) => (!x.name.trim() ? 'name' : !x.grade.trim() ? 'grade' : !x.section.trim() ? 'section' : null);
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setAttempted(true);
     if (Object.keys(errors).length > 0) {
       focusFirstError('reserve', errors);
+      return;
+    }
+    const firstBad = extras.find((x) => extraMissing(x));
+    if (firstBad) {
+      document.getElementById(`reserve-extra-${firstBad.key}-${extraMissing(firstBad)}`)?.focus();
       return;
     }
     if (!lab || !chosen) {
@@ -347,6 +375,10 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       purpose: purpose.trim(),
       researchCodename:
         [codeTag.trim().toUpperCase(), codename.trim()].filter(Boolean).join(' | ') || undefined,
+      additionalStudents:
+        extras.length > 0
+          ? extras.map((x) => ({ name: x.name.trim(), grade: x.grade.trim(), section: x.section.trim() }))
+          : undefined,
       items: basketItems,
       lab,
       date,
@@ -366,6 +398,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     setTimeTouched(false);
     setCodeTag('');
     setCodename('');
+    setExtras([]);
     setPurpose('');
     setAttempted(false);
     setStep('when');
@@ -396,6 +429,11 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
           {submitted.researchCodename && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
               Research: {submitted.researchCodename}
+            </p>
+          )}
+          {submitted.additionalStudents && submitted.additionalStudents.length > 0 && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              With: {submitted.additionalStudents.map((x) => `${x.name} (${x.grade} – ${x.section})`).join(', ')}
             </p>
           )}
           <p className="text-sm text-slate-600 dark:text-slate-400">{submitted.purpose}</p>
@@ -530,6 +568,95 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
             attempted={attempted}
             onChange={handleDetailsChange}
           />
+        </section>
+
+        <section aria-label="Additional students" className={`${card} space-y-4`}>
+          <div className="space-y-1">
+            <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Other students</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Add classmates who will be using the laboratory with you.
+            </p>
+          </div>
+
+          {extras.map((x, index) => {
+            const missing = (v: string) => attempted && !v.trim();
+            const border = (bad: boolean) => (bad ? 'border-red-500' : 'border-slate-300 dark:border-slate-700');
+            return (
+              <div key={x.key} className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-base font-medium text-slate-900 dark:text-slate-100">Student {index + 2}</p>
+                  <button
+                    type="button"
+                    onClick={() => removeExtra(x.key)}
+                    aria-label={`Remove student ${index + 2}`}
+                    className="grid size-11 place-items-center rounded-lg text-slate-600 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-400 dark:hover:bg-slate-800"
+                  >
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor={`reserve-extra-${x.key}-name`} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                    Full name
+                  </label>
+                  <input
+                    id={`reserve-extra-${x.key}-name`}
+                    type="text"
+                    autoComplete="off"
+                    value={x.name}
+                    aria-invalid={missing(x.name) ? true : undefined}
+                    onChange={(e) => updateExtra(x.key, { name: e.target.value })}
+                    className={`${extraInputClass} ${border(missing(x.name))}`}
+                  />
+                  {missing(x.name) && <p className="text-sm text-red-700 dark:text-red-400">Enter the full name.</p>}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor={`reserve-extra-${x.key}-grade`} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Grade
+                    </label>
+                    <input
+                      id={`reserve-extra-${x.key}-grade`}
+                      type="text"
+                      autoComplete="off"
+                      value={x.grade}
+                      aria-invalid={missing(x.grade) ? true : undefined}
+                      onChange={(e) => updateExtra(x.key, { grade: e.target.value })}
+                      className={`${extraInputClass} ${border(missing(x.grade))}`}
+                    />
+                    {missing(x.grade) && <p className="text-sm text-red-700 dark:text-red-400">Enter the grade.</p>}
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor={`reserve-extra-${x.key}-section`} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Section
+                    </label>
+                    <input
+                      id={`reserve-extra-${x.key}-section`}
+                      type="text"
+                      autoComplete="off"
+                      value={x.section}
+                      aria-invalid={missing(x.section) ? true : undefined}
+                      onChange={(e) => updateExtra(x.key, { section: e.target.value })}
+                      className={`${extraInputClass} ${border(missing(x.section))}`}
+                    />
+                    {missing(x.section) && <p className="text-sm text-red-700 dark:text-red-400">Enter the section.</p>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {extras.length < MAX_EXTRA && (
+            <button
+              type="button"
+              onClick={addExtra}
+              className="-ml-2 inline-flex h-11 items-center gap-2 rounded-lg px-2 text-base font-medium text-indigo-700 outline-none hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+            >
+              <Plus size={20} aria-hidden="true" />
+              Add another student
+            </button>
+          )}
         </section>
 
         <button type="submit" className={btnPrimary}>
