@@ -4,11 +4,7 @@ import type { LabName } from '../types';
 import { formatClock, fromDateKey, toDateKey } from '../utils/schedule';
 import { SYNC_ENABLED } from './hooks';
 import {
-  DURATIONS,
   LABS,
-  buildStartOptions,
-  formatDuration,
-  listOpenDays,
   newRequestId,
   validateDetails,
   type DetailsInput,
@@ -30,6 +26,29 @@ const dayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long
 const dayMedium = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const OPEN_MIN = 7 * 60; // 7:00 AM
+const CLOSE_MIN = 18 * 60; // 6:00 PM
+const DAYS_AHEAD = 60;
+
+/** Every day from today onward, Saturdays and Sundays included (YYYY-MM-DD keys). */
+const buildDays = (from: Date, nowMinutes: number): string[] => {
+  const keys: string[] = [];
+  for (let i = 0; i < DAYS_AHEAD; i++) {
+    if (i === 0 && nowMinutes >= CLOSE_MIN) continue; // already closed today
+    keys.push(toDateKey(new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)));
+  }
+  return keys;
+};
+
+/** "HH:MM" from a time input to minutes from midnight. */
+const parseTime = (v: string): number | null => {
+  const m = /^(\d{2}):(\d{2})$/.exec(v);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+const timeInputBase =
+  'h-12 w-full rounded-lg border bg-white px-3 text-base tabular-nums text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 dark:text-slate-100';
 
 const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
@@ -142,13 +161,16 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const todayKey = toDateKey(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  const openDays = useMemo(() => listOpenDays(new Date()), []);
+  const openDays = useMemo(() => {
+    const t = new Date();
+    return buildDays(t, t.getHours() * 60 + t.getMinutes());
+  }, []);
 
   const [step, setStep] = useState<Step>('when');
   const [lab, setLab] = useState<LabName | null>(null);
   const [date, setDate] = useState(openDays[0] ?? todayKey);
-  const [duration, setDuration] = useState(120);
-  const [start, setStart] = useState<number | null>(null);
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
   const [codename, setCodename] = useState('');
   const [purpose, setPurpose] = useState('');
   const [attempted, setAttempted] = useState(false);
@@ -167,12 +189,23 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   }, [step]);
 
   const busy = lab ? getBusy(lab, date) : [];
-  const options = buildStartOptions({ busy, durationMin: duration, isToday: date === todayKey, nowMinutes });
-  // A chosen start only counts while it is still free for this lab, day and length
-  const chosen = options.find((o) => o.start === start && o.state === 'free') ?? null;
+  const startMin = parseTime(startTime);
+  const endMin = parseTime(endTime);
 
-  const hasTaken = options.some((o) => o.state === 'taken');
-  const hasSoon = options.some((o) => o.state === 'soon');
+  let timeError = '';
+  if (startMin !== null && endMin !== null) {
+    if (startMin < OPEN_MIN || endMin > CLOSE_MIN) {
+      timeError = `Choose times between ${formatClock(OPEN_MIN)} and ${formatClock(CLOSE_MIN)}.`;
+    } else if (endMin <= startMin) {
+      timeError = 'End time must be after the start time.';
+    } else if (date === todayKey && startMin <= nowMinutes) {
+      timeError = 'That start time has already passed.';
+    } else if (busy.some((b) => startMin < b.end && endMin > b.start)) {
+      timeError = 'This overlaps an existing booking. Check the booked times above.';
+    }
+  }
+  // Only a complete, valid range counts as chosen
+  const chosen = startMin !== null && endMin !== null && !timeError ? { start: startMin, end: endMin } : null;
   const sortedBusy = [...busy].sort((a, b) => a.start - b.start);
 
   const details: DetailsInput = { ...profile, purpose };
@@ -222,7 +255,8 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const startAnother = () => {
     setSubmitted(null);
     setLab(null);
-    setStart(null);
+    setStartTime('');
+    setEndTime('');
     setCodename('');
     setPurpose('');
     setAttempted(false);
@@ -364,7 +398,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   }
 
   /* ---------- When and where ---------- */
-  const hint = !lab ? 'Choose a laboratory first.' : !chosen ? 'Pick a start time to continue.' : '';
+  const hint = !lab ? 'Choose a laboratory first.' : !chosen ? 'Enter a start and end time to continue.' : '';
 
   return (
     <div className="space-y-6">
@@ -398,80 +432,64 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
         <MonthCalendar
           openDays={openDays}
           value={date}
-          onChange={(key) => {
-            setDate(key);
-            setStart(null);
-          }}
+          onChange={setDate}
         />
       </div>
 
       <fieldset className="min-w-0">
-        <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">How long</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {DURATIONS.map((minutes) => (
-            <RadioChip
-              key={minutes}
-              name="reserve-duration"
-              value={String(minutes)}
-              checked={duration === minutes}
-              onChange={() => setDuration(minutes)}
-            >
-              {formatDuration(minutes)}
-            </RadioChip>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="min-w-0">
-        <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Start time</legend>
-        {lab ? (
-          <div className="space-y-3">
-            {sortedBusy.length > 0 && (
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                Already booked: {sortedBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
-              </p>
-            )}
-            {/* Earliest time top-left, reading left to right, then down, until the last slot */}
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {[...options]
-                .sort((a, b) => a.start - b.start)
-                .map((o) => (
-                  <RadioChip
-                    key={o.start}
-                    name="reserve-start"
-                    value={String(o.start)}
-                    checked={chosen?.start === o.start}
-                    disabled={o.state !== 'free'}
-                    ariaLabel={`${formatClock(o.start)}${
-                      o.state === 'taken' ? ', already booked' : o.state === 'soon' ? ', too soon' : ''
-                    }`}
-                    onChange={() => setStart(o.start)}
-                    className={`text-base tabular-nums ${o.state === 'taken' ? 'line-through' : ''}`}
-                  >
-                    {formatClock(o.start)}
-                  </RadioChip>
-                ))}
+        <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Time</legend>
+        <div className="space-y-3">
+          {lab && sortedBusy.length > 0 && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Already booked: {sortedBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="reserve-start-time" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Start time
+              </label>
+              <input
+                id="reserve-start-time"
+                type="time"
+                value={startTime}
+                min="07:00"
+                max="18:00"
+                aria-invalid={timeError ? true : undefined}
+                onChange={(e) => setStartTime(e.target.value)}
+                className={`${timeInputBase} ${timeError ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'}`}
+              />
             </div>
-            {(hasTaken || hasSoon) && (
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                {hasTaken && 'Crossed-out times overlap a booking. '}
-                {hasSoon && 'Greyed-out times are too close to now.'}
-              </p>
-            )}
-            {options.length === 0 && (
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                That length doesn’t fit in one day. Pick a shorter one.
-              </p>
-            )}
-            {chosen && (
-              <p aria-live="polite" className="text-base font-medium tabular-nums text-slate-900 dark:text-slate-100">
-                {formatClock(chosen.start)} – {formatClock(chosen.end)}
-              </p>
-            )}
+            <div className="space-y-1">
+              <label htmlFor="reserve-end-time" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                End time
+              </label>
+              <input
+                id="reserve-end-time"
+                type="time"
+                value={endTime}
+                min="07:00"
+                max="18:00"
+                aria-invalid={timeError ? true : undefined}
+                onChange={(e) => setEndTime(e.target.value)}
+                className={`${timeInputBase} ${timeError ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'}`}
+              />
+            </div>
           </div>
-        ) : (
-          <p className="text-sm text-slate-600 dark:text-slate-400">Choose a laboratory to see the free times.</p>
-        )}
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Open {formatClock(OPEN_MIN)} – {formatClock(CLOSE_MIN)}, including Saturdays and Sundays.
+          </p>
+          {timeError && (
+            <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">
+              {timeError}
+            </p>
+          )}
+          {chosen && (
+            <p aria-live="polite" className="text-base font-medium tabular-nums text-slate-900 dark:text-slate-100">
+              {formatClock(chosen.start)} – {formatClock(chosen.end)}
+            </p>
+          )}
+        </div>
       </fieldset>
 
       <div className="space-y-2">
