@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { LabName } from '../types';
 import { formatClock, fromDateKey, toDateKey } from '../utils/schedule';
 import { SYNC_ENABLED } from './hooks';
@@ -25,10 +25,17 @@ import {
   focusFirstError,
 } from './ui';
 
-const weekdayShort = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
-const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short' });
+const monthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 const dayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const dayMedium = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
+const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
+
+const navBtn =
+  'grid size-11 place-items-center rounded-lg text-slate-700 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-800';
 
 interface ReserveTabProps {
   getBusy: (lab: LabName, date: string) => Interval[];
@@ -41,6 +48,86 @@ interface ReserveTabProps {
 }
 
 type Step = 'when' | 'details' | 'done';
+
+/* ---------- Month calendar ---------- */
+interface CalendarProps {
+  openDays: string[];
+  value: string;
+  onChange: (key: string) => void;
+}
+
+const MonthCalendar: React.FC<CalendarProps> = ({ openDays, value, onChange }) => {
+  const openSet = useMemo(() => new Set(openDays), [openDays]);
+  const firstOpen = fromDateKey(openDays[0] ?? value);
+  const lastOpen = fromDateKey(openDays[openDays.length - 1] ?? value);
+
+  const [view, setView] = useState(() => monthStart(fromDateKey(value)));
+
+  const canPrev = monthIndex(view) > monthIndex(firstOpen);
+  const canNext = monthIndex(view) < monthIndex(lastOpen);
+
+  const daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+  const leading = view.getDay();
+  const cells: (number | null)[] = [
+    ...Array.from({ length: leading }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  const shift = (delta: number) => setView(new Date(view.getFullYear(), view.getMonth() + delta, 1));
+
+  return (
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={() => shift(-1)} disabled={!canPrev} aria-label="Previous month" className={navBtn}>
+          <ChevronLeft size={20} aria-hidden="true" />
+        </button>
+        <p aria-live="polite" className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          {monthYear.format(view)}
+        </p>
+        <button type="button" onClick={() => shift(1)} disabled={!canNext} aria-label="Next month" className={navBtn}>
+          <ChevronRight size={20} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-2 grid grid-cols-7 text-center">
+        {WEEKDAYS.map((w) => (
+          <span key={w} className="py-1 text-sm font-medium text-slate-600 dark:text-slate-400">
+            {w}
+          </span>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-y-1">
+        {cells.map((day, i) => {
+          if (day === null) return <span key={`blank-${i}`} />;
+          const d = new Date(view.getFullYear(), view.getMonth(), day);
+          const key = toDateKey(d);
+          const isOpen = openSet.has(key);
+          const selected = key === value;
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={!isOpen}
+              aria-pressed={selected}
+              aria-label={dayLong.format(d)}
+              onClick={() => onChange(key)}
+              className={`mx-auto grid size-11 place-items-center rounded-full text-base tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                selected
+                  ? 'bg-indigo-600 font-semibold text-white'
+                  : isOpen
+                    ? 'text-slate-900 hover:bg-indigo-50 dark:text-slate-100 dark:hover:bg-indigo-500/10'
+                    : 'text-slate-400 line-through dark:text-slate-600'
+              }`}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const ReserveTab: React.FC<ReserveTabProps> = ({
   getBusy,
@@ -62,6 +149,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const [date, setDate] = useState(openDays[0] ?? todayKey);
   const [duration, setDuration] = useState(120);
   const [start, setStart] = useState<number | null>(null);
+  const [codename, setCodename] = useState('');
   const [purpose, setPurpose] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<LabRequest | null>(null);
@@ -119,6 +207,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       status: 'Pending',
       student,
       purpose: purpose.trim(),
+      researchCodename: codename.trim() || undefined,
       items: basketItems,
       lab,
       date,
@@ -134,6 +223,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     setSubmitted(null);
     setLab(null);
     setStart(null);
+    setCodename('');
     setPurpose('');
     setAttempted(false);
     setStep('when');
@@ -161,6 +251,11 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
             {dayMedium.format(fromDateKey(submitted.date))} · {formatClock(submitted.start)} –{' '}
             {formatClock(submitted.end)}
           </p>
+          {submitted.researchCodename && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Research codename: {submitted.researchCodename}
+            </p>
+          )}
           <p className="text-sm text-slate-600 dark:text-slate-400">{submitted.purpose}</p>
           {submitted.items.length > 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -234,6 +329,23 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
           )}
         </section>
 
+        <section aria-label="Research codename" className={`${card} space-y-2`}>
+          <label htmlFor="reserve-codename" className="block text-base font-medium text-slate-900 dark:text-slate-100">
+            Research codename <span className="font-normal text-slate-600 dark:text-slate-400">(if applicable)</span>
+          </label>
+          <input
+            id="reserve-codename"
+            type="text"
+            value={codename}
+            onChange={(e) => setCodename(e.target.value)}
+            maxLength={60}
+            autoComplete="off"
+            placeholder="e.g. Project Kalikasan"
+            className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+          <p className="text-sm text-slate-600 dark:text-slate-400">Leave blank if this isn’t for a research project.</p>
+        </section>
+
         <section aria-label="Your details" className={card}>
           <DetailsFields
             idPrefix="reserve"
@@ -281,30 +393,17 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
         </div>
       </fieldset>
 
-      <fieldset className="min-w-0">
-        <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Day</legend>
-        <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-2">
-          {openDays.map((key) => {
-            const d = fromDateKey(key);
-            return (
-              <RadioChip
-                key={key}
-                name="reserve-date"
-                value={key}
-                checked={date === key}
-                ariaLabel={dayLong.format(d)}
-                onChange={() => setDate(key)}
-                wrapperClassName="shrink-0 snap-start"
-                className="min-w-[4.5rem] flex-col gap-0.5 py-2"
-              >
-                <span className="text-sm">{weekdayShort.format(d)}</span>
-                <span className="text-xl font-semibold tabular-nums">{d.getDate()}</span>
-                <span className="text-sm">{monthShort.format(d)}</span>
-              </RadioChip>
-            );
-          })}
-        </div>
-      </fieldset>
+      <div className="min-w-0">
+        <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Day</p>
+        <MonthCalendar
+          openDays={openDays}
+          value={date}
+          onChange={(key) => {
+            setDate(key);
+            setStart(null);
+          }}
+        />
+      </div>
 
       <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">How long</legend>
@@ -332,23 +431,26 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
                 Already booked: {sortedBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
               </p>
             )}
-            <div className="grid grid-cols-3 gap-2">
-              {options.map((o) => (
-                <RadioChip
-                  key={o.start}
-                  name="reserve-start"
-                  value={String(o.start)}
-                  checked={chosen?.start === o.start}
-                  disabled={o.state !== 'free'}
-                  ariaLabel={`${formatClock(o.start)}${
-                    o.state === 'taken' ? ', already booked' : o.state === 'soon' ? ', too soon' : ''
-                  }`}
-                  onChange={() => setStart(o.start)}
-                  className={`text-base tabular-nums ${o.state === 'taken' ? 'line-through' : ''}`}
-                >
-                  {formatClock(o.start)}
-                </RadioChip>
-              ))}
+            {/* Earliest time top-left, reading left to right, then down, until the last slot */}
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {[...options]
+                .sort((a, b) => a.start - b.start)
+                .map((o) => (
+                  <RadioChip
+                    key={o.start}
+                    name="reserve-start"
+                    value={String(o.start)}
+                    checked={chosen?.start === o.start}
+                    disabled={o.state !== 'free'}
+                    ariaLabel={`${formatClock(o.start)}${
+                      o.state === 'taken' ? ', already booked' : o.state === 'soon' ? ', too soon' : ''
+                    }`}
+                    onChange={() => setStart(o.start)}
+                    className={`text-base tabular-nums ${o.state === 'taken' ? 'line-through' : ''}`}
+                  >
+                    {formatClock(o.start)}
+                  </RadioChip>
+                ))}
             </div>
             {(hasTaken || hasSoon) && (
               <p className="text-sm text-slate-600 dark:text-slate-400">

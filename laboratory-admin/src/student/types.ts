@@ -40,6 +40,7 @@ export interface LabRequest extends BaseRequest {
   /** Minutes from midnight. */
   start: number;
   end: number;
+  /** Optional research project codename, if the reservation is for research. */
+  researchCodename?: string;
 }
-
 export type StudentRequest = BorrowRequest | LabRequest;
