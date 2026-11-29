@@ -1,49 +1,113 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { initialEquipment, initialReservations } from '../data/mockData';
-import type { LabName } from '../types';
-import { parseTimeSlot } from '../utils/schedule';
+import { onValue, ref, update } from 'firebase/database';
+import { initialEquipment } from '../data/mockData';
+import type { EquipmentItem, LabName } from '../types';
+import { db } from './firebase';
 import { MAX_BASKET_ITEMS, type Interval } from './logic';
 import { loadRequests, saveRequests } from './storage';
-import type { LabRequest, StudentRequest } from './types';
+import type { RequestStatus, StudentRequest } from './types';
+
+/** Requests now go to Firebase, so the "test mode" notices are hidden. */
+export const SYNC_ENABLED = true;
+
+/** busy/{lab}/{date}/{requestId} = { start, end }. No names, so students can read it safely. */
+type BusyTree = Record<string, Record<string, Record<string, Interval>>>;
 
 /**
- * While this is false, requests are only saved on the student's phone and the app says so.
- * Flip it to true once requests are really sent to the lab (see useStudentData below).
- */
-export const SYNC_ENABLED = false;
-
-/**
- * Everything the student screens read and write lives here, so connecting the real
- * database later means changing this one hook and nothing else:
- *   - `equipment`  -> read the inventory
- *   - `getBusy`    -> read which times are already taken (names are never needed)
- *   - `submit`     -> send the request
+ * Everything the student screens read and write lives here:
+ *   - `equipment`  -> /equipment (falls back to the mock list while that node is empty)
+ *   - `getBusy`    -> /busy (times only, never names)
+ *   - `submit`     -> writes /requests/{id} (and /busy for lab bookings) in one atomic update
+ *   - `requests`   -> this phone's own requests, with live status from /requests/{id}/status
  */
 export function useStudentData() {
   const [requests, setRequests] = useState<StudentRequest[]>(loadRequests);
+  const [equipment, setEquipment] = useState<EquipmentItem[]>(initialEquipment);
+  const [busyTree, setBusyTree] = useState<BusyTree>({});
 
+  // Keep a copy on this phone so the list shows instantly and works offline
   useEffect(() => {
     saveRequests(requests);
   }, [requests]);
 
-  const equipment = initialEquipment;
+  // Inventory: the database key is the item id
+  useEffect(
+    () =>
+      onValue(
+        ref(db, 'equipment'),
+        (snap) => {
+          const value = snap.val() as Record<string, Omit<EquipmentItem, 'id'>> | null;
+          const list = value
+            ? Object.entries(value)
+                .filter(([, item]) => item && typeof item === 'object')
+                .map(([id, item]) => ({ ...item, id }) as EquipmentItem)
+            : [];
+          setEquipment(list.length > 0 ? list : initialEquipment);
+        },
+        (error) => console.error('Could not read equipment:', error)
+      ),
+    []
+  );
+
+  // Taken lab times
+  useEffect(
+    () =>
+      onValue(
+        ref(db, 'busy'),
+        (snap) => setBusyTree((snap.val() ?? {}) as BusyTree),
+        (error) => console.error('Could not read busy times:', error)
+      ),
+    []
+  );
+
+  // Live status (Pending / Approved / Rejected) for each request made on this phone
+  const idsKey = requests.map((r) => r.id).join(',');
+  useEffect(() => {
+    const unsubscribers = idsKey
+      .split(',')
+      .filter(Boolean)
+      .map((id) =>
+        onValue(
+          ref(db, `requests/${id}/status`),
+          (snap) => {
+            const status = snap.val() as RequestStatus | null;
+            if (!status) return;
+            setRequests((prev) =>
+              prev.some((r) => r.id === id && r.status !== status)
+                ? prev.map((r) => (r.id === id ? { ...r, status } : r))
+                : prev
+            );
+          },
+          (error) => console.error('Could not read request status:', error)
+        )
+      );
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [idsKey]);
 
   const getBusy = useCallback(
-    (lab: LabName, date: string): Interval[] => {
-      const fromLab = initialReservations
-        .filter((r) => r.lab === lab && r.date === date && r.status !== 'Rejected')
-        .map((r) => parseTimeSlot(r.timeSlot))
-        .filter((range): range is Interval => range !== null);
-      const own = requests
-        .filter((r): r is LabRequest => r.kind === 'lab' && r.lab === lab && r.date === date)
-        .map((r) => ({ start: r.start, end: r.end }));
-      return [...fromLab, ...own];
-    },
-    [requests]
+    (lab: LabName, date: string): Interval[] => Object.values(busyTree[lab]?.[date] ?? {}),
+    [busyTree]
   );
 
   const submit = useCallback((request: StudentRequest) => {
     setRequests((prev) => [request, ...prev]);
+
+    // Round trip through JSON: Firebase rejects `undefined` values
+    const updates: Record<string, unknown> = {
+      [`requests/${request.id}`]: JSON.parse(JSON.stringify(request)),
+    };
+    if (request.kind === 'lab') {
+      updates[`busy/${request.lab}/${request.date}/${request.id}`] = {
+        start: request.start,
+        end: request.end,
+      };
+    }
+
+    update(ref(db), updates).catch((error) => {
+      console.error('Could not send request:', error);
+      setRequests((prev) => prev.filter((r) => r.id !== request.id));
+      window.alert('Your request could not be sent. Check your connection and try again.');
+    });
   }, []);
 
   return { equipment, getBusy, requests, submit };
