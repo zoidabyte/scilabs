@@ -39,6 +39,20 @@ export interface Reservation {
   items?: Array<{ name: string; qty: number }>;
 }
 
+/** A date or time the admin closed a laboratory, so students can't book it. */
+export interface LabBlock {
+  id: string;
+  lab: LabName;
+  /** YYYY-MM-DD */
+  date: string;
+  fullDay: boolean;
+  /** Minutes after midnight. A full day is stored as 0 to 1440. */
+  start: number;
+  end: number;
+  reason?: string;
+  createdAt: string;
+}
+
 export interface HistoryRecord {
   id: string;
   dateTime: string;

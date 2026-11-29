@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, X } from 'lucide-react';
+import { BlockedTimes } from '../BlockedTimes';
 import { ReservationModal } from '../ReservationModal';
 import { ScheduleCalendar } from '../ScheduleCalendar';
 import { usePresence } from '../../hooks/usePresence';
-import type { Reservation, ReservationStatus, LabName, ScheduleStatusFilter } from '../../types';
+import type { LabBlock, Reservation, ReservationStatus, LabName, ScheduleStatusFilter } from '../../types';
 import {
   formatClock,
   fromDateKey,
@@ -17,6 +18,9 @@ import {
 interface LabScheduleProps {
   reservations: Reservation[];
   setReservations: React.Dispatch<React.SetStateAction<Reservation[]>>;
+  blocks: LabBlock[];
+  onAddBlock: (block: Omit<LabBlock, 'id' | 'createdAt'>) => Promise<boolean>;
+  onRemoveBlock: (id: string) => void;
 }
 
 const labs: LabName[] = ['Biology Laboratory', 'Chemistry Laboratory', 'Physics Laboratory'];
@@ -382,7 +386,13 @@ const LabPicker: React.FC<LabPickerProps> = ({ value, counts, pending, onChange 
 
 /* ---------- Page ---------- */
 
-export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReservations }) => {
+export const LabSchedule: React.FC<LabScheduleProps> = ({
+  reservations,
+  setReservations,
+  blocks,
+  onAddBlock,
+  onRemoveBlock,
+}) => {
   const [selectedLab, setSelectedLab] = useState<LabName>('Biology Laboratory');
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
   const [allOpen, setAllOpen] = useState(false);
@@ -564,6 +574,16 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
           </div>
         )}
       </section>
+
+      {/* Closed dates and times: block a lab for a day or a time range */}
+      <BlockedTimes
+        className="xl:col-span-2"
+        blocks={blocks}
+        reservations={reservations}
+        onAdd={onAddBlock}
+        onRemove={onRemoveBlock}
+        defaultLab={selectedLab}
+      />
 
       {/* "View all" pop-up: the full list scrolls inside it */}
       <RequestsDialog

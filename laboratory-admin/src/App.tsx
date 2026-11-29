@@ -8,7 +8,8 @@ import { Settings } from './components/pages/Settings';
 import { Sidebar } from './components/Sidebar';
 import { AuthGate, SetupNotice } from './components/AuthGate';
 import { SeedPrompt } from './components/SeedPrompt';
-import { LoadingBadge, PageSkeleton, useMinimumLoading } from './components/LoadingUI';import { isPermissionDenied } from './lib/errors';
+import { LoadingBadge, PageSkeleton, useMinimumLoading } from './components/LoadingUI';
+import { isPermissionDenied } from './lib/errors';
 import { firebaseReady, missingFirebaseEnv } from './lib/firebase.ts';
 import { signOutUser } from './hooks/useAdminSession';
 import { useLabData } from './hooks/useLabData';
@@ -31,12 +32,18 @@ function AdminApp({ user }: { user: User }) {
     reservations,
     setReservations,
     history,
+    blocks,
+    addBlock,
+    removeBlock,
     loading,
     error,
     writeError,
     clearWriteError,
   } = useLabData();
+
+  // Keeps the skeleton visible for at least 1 second, so it doesn't just flash
   const showLoading = useMinimumLoading(loading);
+
   // Number bubbles in the sidebar: requests waiting for an answer
   const badges: Partial<Record<NavPage, number>> = {
     schedule: reservations.filter((r) => r.status === 'Pending').length,
@@ -102,7 +109,15 @@ function AdminApp({ user }: { user: User }) {
     return (
       <>
         {activePage === 'apparatus' && <Apparatus equipment={equipment} setEquipment={setEquipment} />}
-        {activePage === 'schedule' && <LabSchedule reservations={reservations} setReservations={setReservations} />}
+        {activePage === 'schedule' && (
+          <LabSchedule
+            reservations={reservations}
+            setReservations={setReservations}
+            blocks={blocks}
+            onAddBlock={addBlock}
+            onRemoveBlock={removeBlock}
+          />
+        )}
         {activePage === 'history' && <History history={history} />}
       </>
     );
@@ -179,7 +194,8 @@ function AdminApp({ user }: { user: User }) {
       </main>
 
       {/* Bottom-right spinner while the lab data loads (not on Settings, which never waits for it) */}
-< LoadingBadge show={showLoading && !error && activePage !== 'settings'} label="Syncing lab data…" />    </div>
+      <LoadingBadge show={showLoading && !error && activePage !== 'settings'} label="Syncing lab data…" />
+    </div>
   );
 }
 

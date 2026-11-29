@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { onValue, ref, update } from 'firebase/database';
+import { onValue, push, ref, update } from 'firebase/database';
 import { db } from '../lib/firebase.ts';
 import { useRealtimeList } from '../lib/useRealtimeList';
 import { describeItems, toHistoryRecord, toReservation } from '../student/logic';
 import type { BorrowRequest, LabRequest, RequestStatus, StudentRequest } from '../student/types';
-import type { EquipmentItem, HistoryRecord, Reservation, ReservationStatus } from '../types';
+import type { EquipmentItem, HistoryRecord, LabBlock, Reservation, ReservationStatus } from '../types';
 import { formatClock, toDateKey } from '../utils/schedule';
+
+/** A "full day" closure is stored as 00:00 to 24:00, so it overlaps any time slot a student could pick. */
+const FULL_DAY_END = 24 * 60;
 
 /** Borrow requests only have three words in Activity Logs. */
 const historyStatus: Record<RequestStatus, HistoryRecord['status']> = {
@@ -89,6 +92,31 @@ export function useLabData() {
 
   // Older Activity Logs records. If this can't be read, Activity Logs still works with the requests.
   const [legacyHistory, setLegacyHistory] = useState<HistoryRecord[]>([]);
+
+  // Dates and times the admin closed the labs. Each one is also mirrored into /busy so students can't book it.
+  const [blocks, setBlocks] = useState<LabBlock[]>([]);
+
+  useEffect(
+    () =>
+      onValue(
+        ref(db, 'blocks'),
+        (snap) => {
+          const value = snap.val() as Record<string, Omit<LabBlock, 'id'>> | null;
+          setBlocks(
+            value
+              ? Object.entries(value)
+                  .filter(([, b]) => b && typeof b === 'object')
+                  .map(([id, b]) => ({ ...b, id }) as LabBlock)
+              : []
+          );
+        },
+        (err) => {
+          console.warn('Could not read /blocks (check the database rules):', err);
+          setBlocks([]);
+        }
+      ),
+    []
+  );
 
   // Ticks every minute so Scheduled -> Ongoing -> Already Done updates by itself while the page is open.
   const [now, setNow] = useState(() => new Date());
@@ -187,7 +215,58 @@ export function useLabData() {
     [reservations, setRequestStatus]
   );
 
+  /** Close a lab for a date (full day, or just a time range). Saved in one atomic update to /blocks and /busy. */
+  const addBlock = useCallback(async (block: Omit<LabBlock, 'id' | 'createdAt'>): Promise<boolean> => {
+    const id = push(ref(db, 'blocks')).key;
+    if (!id) return false;
+
+    const start = block.fullDay ? 0 : block.start;
+    const end = block.fullDay ? FULL_DAY_END : block.end;
+    const record: Record<string, unknown> = {
+      lab: block.lab,
+      date: block.date,
+      fullDay: block.fullDay,
+      start,
+      end,
+      createdAt: new Date().toISOString(),
+    };
+    // Firebase rejects `undefined`, so only add the reason when there is one
+    if (block.reason?.trim()) record.reason = block.reason.trim();
+
+    try {
+      await update(ref(db), {
+        [`blocks/${id}`]: record,
+        [`busy/${block.lab}/${block.date}/${id}`]: { start, end },
+      });
+      return true;
+    } catch (err) {
+      console.error('Could not save the closed time:', err);
+      setRequestWriteError('Could not save that closed time. Check your connection and try again.');
+      return false;
+    }
+  }, []);
+
+  const removeBlock = useCallback(
+    async (id: string) => {
+      const block = blocks.find((b) => b.id === id);
+      if (!block) return;
+      try {
+        await update(ref(db), {
+          [`blocks/${id}`]: null,
+          [`busy/${block.lab}/${block.date}/${id}`]: null,
+        });
+      } catch (err) {
+        console.error('Could not remove the closed time:', err);
+        setRequestWriteError('Could not remove that closed time. Check your connection and try again.');
+      }
+    },
+    [blocks]
+  );
+
   return {
+    blocks,
+    addBlock,
+    removeBlock,
     equipment: equipment.items,
     setEquipment: equipment.setItems,
     reservations,
