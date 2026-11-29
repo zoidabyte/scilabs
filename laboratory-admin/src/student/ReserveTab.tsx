@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import type { LabName } from '../types';
 import { formatClock, fromDateKey, toDateKey } from '../utils/schedule';
+import { EmailField } from './EmailField';
 import { SYNC_ENABLED } from './hooks';
 import {
   LABS,
@@ -598,6 +599,10 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
             attempted={attempted}
             onChange={handleDetailsChange}
           />
+        </section>
+
+        <section aria-label="Email updates" className={card}>
+          <EmailField idPrefix="reserve" />
         </section>
 
         <section aria-label="Additional students" className={`${card} space-y-4`}>

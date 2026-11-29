@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { onValue, push, ref, runTransaction, update } from 'firebase/database';
 import { db } from '../lib/firebase.ts';
+import { notifyDecision } from '../lib/notifyDecision';
 import { useRealtimeList } from '../lib/useRealtimeList';
 import { describeItems, toHistoryRecord, toReservation } from '../student/logic';
 import type {
@@ -296,6 +297,7 @@ export function useLabData() {
    * Approve / reject a student request, and keep the "taken times" list in step.
    * Borrow requests also move stock: approving takes the items out, rejecting an approved one puts them back.
    * A rejection can carry a short reason that the student sees.
+   * Once saved, the student is emailed (if they gave an email).
    */
   const setRequestStatus = useCallback(
     async (id: string, status: ReservationStatus, reason?: string) => {
@@ -331,6 +333,9 @@ export function useLabData() {
         if (stock) await stock.undo();
         throw err;
       }
+
+      // Saved: email the student. This never blocks or undoes the decision.
+      if (status !== 'Pending') void notifyDecision(id);
     },
     [labRequests, borrowRequests, changeStock]
   );

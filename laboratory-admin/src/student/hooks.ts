@@ -4,6 +4,7 @@ import { initialEquipment } from '../data/mockData';
 import type { EquipmentItem, LabName } from '../types';
 import { db } from './firebase';
 import { MAX_BASKET_ITEMS, type Interval } from './logic';
+import { notifySubmitted } from './notify';
 import { loadRequests, saveRequests } from './storage';
 import type { RequestStatus, StudentRequest } from './types';
 
@@ -133,11 +134,17 @@ export function useStudentData() {
       };
     }
 
-    update(ref(db), updates).catch((error) => {
-      console.error('Could not send request:', error);
-      setRequests((prev) => prev.filter((r) => r.id !== request.id));
-      window.alert('Your request could not be sent. Check your connection and try again.');
-    });
+    update(ref(db), updates).then(
+      () => {
+        // Saved: tell the server so the admin gets an email (never blocks or fails the request)
+        void notifySubmitted(request.id);
+      },
+      (error) => {
+        console.error('Could not send request:', error);
+        setRequests((prev) => prev.filter((r) => r.id !== request.id));
+        window.alert('Your request could not be sent. Check your connection and try again.');
+      }
+    );
   }, []);
 
   const loading = !(equipmentReady && busyReady);
