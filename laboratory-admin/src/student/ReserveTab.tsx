@@ -34,6 +34,9 @@ const OPEN_MIN = 7 * 60; // 7:00 AM
 const CLOSE_MIN = 18 * 60; // 6:00 PM
 const DAYS_AHEAD = 60;
 
+/** A time block that covers the whole day: the admin closed the lab for that date. */
+const isFullDay = (b: Interval) => b.start <= 0 && b.end >= 24 * 60;
+
 /** Every day from today onward, Saturdays and Sundays included (YYYY-MM-DD keys). */
 const buildDays = (from: Date, nowMinutes: number): string[] => {
   const keys: string[] = [];
@@ -170,16 +173,23 @@ type Step = 'when' | 'details' | 'done';
 /* ---------- Month calendar ---------- */
 interface CalendarProps {
   openDays: string[];
+  /** Days the laboratory is closed for the whole day. They are crossed out and can't be picked. */
+  closed: Set<string>;
   value: string;
   onChange: (key: string) => void;
 }
 
-const MonthCalendar: React.FC<CalendarProps> = ({ openDays, value, onChange }) => {
+const MonthCalendar: React.FC<CalendarProps> = ({ openDays, closed, value, onChange }) => {
   const openSet = useMemo(() => new Set(openDays), [openDays]);
   const firstOpen = fromDateKey(openDays[0] ?? value);
   const lastOpen = fromDateKey(openDays[openDays.length - 1] ?? value);
 
   const [view, setView] = useState(() => monthStart(fromDateKey(value)));
+
+  // If the chosen day moves to another month (for example, the next open day after a closure), follow it
+  useEffect(() => {
+    setView(monthStart(fromDateKey(value)));
+  }, [value]);
 
   const canPrev = monthIndex(view) > monthIndex(firstOpen);
   const canNext = monthIndex(view) < monthIndex(lastOpen);
@@ -220,7 +230,8 @@ const MonthCalendar: React.FC<CalendarProps> = ({ openDays, value, onChange }) =
           if (day === null) return <span key={`blank-${i}`} />;
           const d = new Date(view.getFullYear(), view.getMonth(), day);
           const key = toDateKey(d);
-          const isOpen = openSet.has(key);
+          const isClosed = closed.has(key);
+          const isOpen = openSet.has(key) && !isClosed;
           const selected = key === value;
           return (
             <button
@@ -228,7 +239,7 @@ const MonthCalendar: React.FC<CalendarProps> = ({ openDays, value, onChange }) =
               type="button"
               disabled={!isOpen}
               aria-pressed={selected}
-              aria-label={dayLong.format(d)}
+              aria-label={`${dayLong.format(d)}${isClosed ? ', closed' : ''}`}
               onClick={() => onChange(key)}
               className={`mx-auto grid size-11 place-items-center rounded-full text-base tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                 selected
@@ -279,6 +290,23 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<LabRequest | null>(null);
 
+  // Days the chosen laboratory is closed for the whole day (set by the admin)
+  const closedDays = useMemo(() => {
+    const set = new Set<string>();
+    if (!lab) return set;
+    for (const day of openDays) {
+      if (getBusy(lab, day).some(isFullDay)) set.add(day);
+    }
+    return set;
+  }, [lab, openDays, getBusy]);
+
+  // If the picked day is closed for this laboratory, move to the next open day
+  useEffect(() => {
+    if (!closedDays.has(date)) return;
+    const next = openDays.find((d) => !closedDays.has(d));
+    if (next) setDate(next);
+  }, [closedDays, date, openDays]);
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -306,7 +334,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     } else if (date === todayKey && startMin <= nowMinutes) {
       timeError = 'That start time has already passed.';
     } else if (busy.some((b) => startMin < b.end && endMin > b.start)) {
-      timeError = 'This overlaps an existing booking. Please check the booked times above.';
+      timeError = 'This time is already booked or closed. Please check the times above.';
     }
   }
   const chosen = startMin !== null && endMin !== null && !timeError ? { start: startMin, end: endMin } : null;
@@ -325,7 +353,9 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
         ? 'Enter a valid end time: hour 1 to 12, minutes 00 to 59.'
         : timeError;
 
-  const sortedBusy = [...busy].sort((a, b) => a.start - b.start);
+  // Whole-day closures are shown on the calendar, so the list only has the timed ones
+  const shownBusy = [...busy].filter((b) => !isFullDay(b)).sort((a, b) => a.start - b.start);
+  const closedAllDay = busy.some(isFullDay);
 
   const details: DetailsInput = { ...profile, purpose };
   const errors = validateDetails(details);
@@ -700,17 +730,28 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
         <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Day</p>
         <MonthCalendar
           openDays={openDays}
+          closed={closedDays}
           value={date}
           onChange={setDate}
         />
+        {lab && closedDays.size > 0 && (
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Crossed-out days are closed for {lab}.
+          </p>
+        )}
       </div>
 
       <fieldset className="min-w-0">
         <legend className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Time</legend>
         <div className="space-y-4">
-          {lab && sortedBusy.length > 0 && (
+          {lab && closedAllDay && (
+            <p role="status" className="text-sm font-medium text-red-700 dark:text-red-400">
+              {lab} is closed on this day. Please pick another day.
+            </p>
+          )}
+          {lab && shownBusy.length > 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Already booked: {sortedBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
+              Already booked or closed: {shownBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
             </p>
           )}
           <TimeFields

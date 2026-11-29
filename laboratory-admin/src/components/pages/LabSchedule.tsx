@@ -509,6 +509,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({
         <ScheduleCalendar
           labName={selectedLab}
           reservations={calendarReservations}
+          blocks={blocks}
           showRejected={statusFilter === 'Rejected'}
           viewMonth={viewMonth}
           onViewMonthChange={setViewMonth}

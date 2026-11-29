@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
-import type { Reservation, ReservationStatus } from '../types';
+import { ChevronLeft, ChevronRight, Calendar, CalendarOff } from 'lucide-react';
+import type { LabBlock, Reservation, ReservationStatus } from '../types';
 import {
   addDays,
   buildMonthGrid,
@@ -20,6 +20,8 @@ interface ScheduleCalendarProps {
   labName: string;
   /** Already filtered for the calendar (lab + status). */
   reservations: Reservation[];
+  /** Every closed date/time. The calendar only draws the ones for `labName`. */
+  blocks: LabBlock[];
   showRejected: boolean;
   viewMonth: Date;
   onViewMonthChange: (month: Date) => void;
@@ -78,6 +80,10 @@ const toEntry = (res: Reservation): Entry => {
 
 const firstName = (full: string) => full.trim().split(/\s+/)[0] ?? full;
 
+/** "Closed all day" or "Closed 1:00 PM – 3:00 PM" */
+const blockLabel = (b: LabBlock) =>
+  b.fullDay ? 'Closed all day' : `Closed ${formatClock(b.start)} – ${formatClock(b.end)}`;
+
 // Re-reads the clock every minute so "today" and the now-line stay correct without a refresh.
 function useNow(intervalMs = 60_000) {
   const [now, setNow] = useState(() => new Date());
@@ -94,6 +100,7 @@ const iconButton =
 export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   labName,
   reservations,
+  blocks,
   showRejected,
   viewMonth,
   onViewMonthChange,
@@ -120,6 +127,19 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     for (const list of map.values()) list.sort((a, b) => a.start - b.start);
     return map;
   }, [reservations]);
+
+  // Closed dates/times for the lab being shown, grouped by day
+  const blocksByDay = useMemo(() => {
+    const map = new Map<string, LabBlock[]>();
+    for (const b of blocks) {
+      if (b.lab !== labName) continue;
+      const list = map.get(b.date) ?? [];
+      list.push(b);
+      map.set(b.date, list);
+    }
+    for (const list of map.values()) list.sort((a, b) => a.start - b.start);
+    return map;
+  }, [blocks, labName]);
 
   const monthPrefix = `${viewMonth.getFullYear()}-${pad2(viewMonth.getMonth() + 1)}-`;
   const monthCount = reservations.filter((r) => r.date.startsWith(monthPrefix)).length;
@@ -165,14 +185,32 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   const hasOverlap = placed.some((p) => p.lanes > 1);
   const selectedDate = fromDateKey(selectedDay);
 
+  const dayBlocks = blocksByDay.get(selectedDay) ?? [];
+  const partialBlocks = dayBlocks.filter((b) => !b.fullDay);
+  const hasFullDayBlock = dayBlocks.some((b) => b.fullDay);
+  const hasAnyBlocks = blocksByDay.size > 0;
+
+  // Stretch the visible hours to fit every session and every closed time
+  const starts = [...placed.map((p) => p.start), ...partialBlocks.map((b) => b.start)];
+  const ends = [...placed.map((p) => p.end), ...partialBlocks.map((b) => b.end)];
   let rangeStart = DEFAULT_START;
   let rangeEnd = DEFAULT_END;
-  if (placed.length > 0) {
-    rangeStart = Math.min(DEFAULT_START, Math.floor(Math.min(...placed.map((p) => p.start)) / 60) * 60);
-    rangeEnd = Math.max(DEFAULT_END, Math.ceil(Math.max(...placed.map((p) => p.end)) / 60) * 60);
+  if (starts.length > 0) {
+    rangeStart = Math.min(DEFAULT_START, Math.floor(Math.min(...starts) / 60) * 60);
+    rangeEnd = Math.min(24 * 60, Math.max(DEFAULT_END, Math.ceil(Math.max(...ends) / 60) * 60));
   }
   const hourCount = (rangeEnd - rangeStart) / 60;
   const showNowLine = selectedDay === todayKey && nowMinutes >= rangeStart && nowMinutes <= rangeEnd;
+
+  // Draw the timeline when there is something timed to show. A lone full-day closure only needs the banner.
+  const showTimeline = placed.length > 0 || partialBlocks.length > 0;
+
+  let daySubtitle = `${labName} is free all day`;
+  if (dayEntries.length > 0) {
+    daySubtitle = `${dayEntries.length} ${dayEntries.length === 1 ? 'session' : 'sessions'} in ${labName}`;
+  } else if (hasFullDayBlock) {
+    daySubtitle = `${labName} is closed all day`;
+  }
 
   return (
     <section aria-label={`${labName} calendar`} className="surface-frame min-w-0 overflow-hidden">
@@ -220,6 +258,12 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             Rejected
           </span>
         )}
+        {hasAnyBlocks && (
+          <span className="inline-flex items-center gap-1.5">
+            <CalendarOff size={12} aria-hidden="true" />
+            Closed
+          </span>
+        )}
       </div>
 
       {/* Weekday header */}
@@ -249,6 +293,8 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           const isToday = key === todayKey;
           const selected = key === selectedDay;
           const dayEntriesForCell = entriesByDay.get(key) ?? [];
+          const cellBlocks = blocksByDay.get(key) ?? [];
+          const cellFullDay = cellBlocks.some((b) => b.fullDay);
           const shown = dayEntriesForCell.slice(0, MAX_CHIPS);
           const hiddenCount = dayEntriesForCell.length - shown.length;
 
@@ -256,7 +302,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
             dayEntriesForCell.length === 0
               ? 'no sessions'
               : `${dayEntriesForCell.length} ${dayEntriesForCell.length === 1 ? 'session' : 'sessions'}`
-          }`;
+          }${cellBlocks.length > 0 ? (cellFullDay ? ', closed all day' : ', closed part of the day') : ''}`;
 
           return (
             <button
@@ -293,6 +339,19 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
               >
                 {date.getDate()}
               </span>
+
+              {/* Closed marker: icon on phones, short label on wide screens */}
+              {cellBlocks.length > 0 && (
+                <span
+                  title={cellBlocks.map(blockLabel).join(', ')}
+                  className="flex items-center gap-1 self-start rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-800 md:self-stretch dark:bg-slate-700 dark:text-slate-200"
+                >
+                  <CalendarOff size={12} aria-hidden="true" className="shrink-0" />
+                  <span className="hidden truncate md:inline">
+                    {cellFullDay ? 'Closed' : `Closed ${formatClockCompact(cellBlocks[0].start)}`}
+                  </span>
+                </span>
+              )}
 
               {/* Wide screens: time + first name; narrow screens: coloured dots */}
               {dayEntriesForCell.length > 0 && (
@@ -334,11 +393,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                 <span className="ml-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">Today</span>
               )}
             </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              {dayEntries.length === 0
-                ? `${labName} is free all day`
-                : `${dayEntries.length} ${dayEntries.length === 1 ? 'session' : 'sessions'} in ${labName}`}
-            </p>
+            <p className="text-sm text-slate-600 dark:text-slate-400">{daySubtitle}</p>
           </div>
           {hasOverlap && (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
@@ -348,14 +403,32 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           )}
         </div>
 
-        {placed.length === 0 ? (
-          <div className="flex flex-col items-center px-6 pb-12 pt-4 text-center">
-            <Calendar size={24} aria-hidden="true" className="mb-3 text-slate-500 dark:text-slate-400" />
-            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Nothing scheduled</p>
-            <p className="mt-1 max-w-xs text-sm text-slate-600 dark:text-slate-400">
-              Approved and pending sessions for this day will show up here, at their time.
-            </p>
-          </div>
+        {/* Closed banners for this day */}
+        {dayBlocks.length > 0 && (
+          <ul className="mx-4 mb-3 space-y-1.5 md:mx-5">
+            {dayBlocks.map((b) => (
+              <li
+                key={b.id}
+                className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <CalendarOff size={16} aria-hidden="true" className="shrink-0 text-slate-500 dark:text-slate-400" />
+                <span className="font-medium tabular-nums">{blockLabel(b)}</span>
+                {b.reason && <span className="min-w-0 truncate text-slate-600 dark:text-slate-400">· {b.reason}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!showTimeline ? (
+          !hasFullDayBlock && (
+            <div className="flex flex-col items-center px-6 pb-12 pt-4 text-center">
+              <Calendar size={24} aria-hidden="true" className="mb-3 text-slate-500 dark:text-slate-400" />
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Nothing scheduled</p>
+              <p className="mt-1 max-w-xs text-sm text-slate-600 dark:text-slate-400">
+                Approved and pending sessions for this day will show up here, at their time.
+              </p>
+            </div>
+          )
         ) : (
           <div className="px-4 pb-6 pt-3 md:px-5">
             <div className="relative" style={{ height: hourCount * HOUR_PX }}>
@@ -368,6 +441,26 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                       {formatHour(hour)}
                     </span>
                     <span className="absolute left-14 right-0 border-t border-slate-200 dark:border-slate-800" />
+                  </div>
+                );
+              })}
+
+              {/* Closed times sit behind the sessions */}
+              {dayBlocks.map((b) => {
+                const s = b.fullDay ? rangeStart : Math.max(b.start, rangeStart);
+                const e = b.fullDay ? rangeEnd : Math.min(b.end, rangeEnd);
+                if (e <= s) return null;
+                return (
+                  <div
+                    key={b.id}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-14 right-0 rounded-lg border border-dashed border-slate-300 bg-slate-100/80 dark:border-slate-600 dark:bg-slate-800/60"
+                    style={{ top: ((s - rangeStart) / 60) * HOUR_PX, height: ((e - s) / 60) * HOUR_PX }}
+                  >
+                    <span className="m-2 inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+                      <CalendarOff size={12} aria-hidden="true" />
+                      Closed
+                    </span>
                   </div>
                 );
               })}
