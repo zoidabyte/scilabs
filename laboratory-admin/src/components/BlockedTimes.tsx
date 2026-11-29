@@ -6,7 +6,7 @@ import { formatClock, parseTimeSlot, relativeDayLabel, toDateKey } from '../util
 interface BlockedTimesProps {
   blocks: LabBlock[];
   reservations: Reservation[];
-  /** Resolves true when the closed time was saved. Called once per closed day. */
+  /** Resolves true when the closed time was saved. Called once per laboratory per closed day. */
   onAdd: (block: Omit<LabBlock, 'id' | 'createdAt'>) => Promise<boolean>;
   onRemove: (id: string) => void;
   defaultLab?: LabName;
@@ -35,8 +35,9 @@ const WEEKDAYS: Array<{ value: number; label: string }> = [
   { value: 0, label: 'Sun' },
 ];
 
-/** The most days one save can close, and the longest span it will look across. */
+/** The most days one save can close, the most entries (days x laboratories), and the longest span it looks across. */
 const MAX_DAYS = 120;
+const MAX_ENTRIES = 240;
 const MAX_SPAN_DAYS = 366;
 
 /** "13:30" -> 810 minutes after midnight */
@@ -87,6 +88,13 @@ const fieldClass =
 
 const labelClass = 'text-xs font-medium text-slate-600 dark:text-slate-400';
 
+const chipClass = (on: boolean) =>
+  `h-11 rounded-xl px-3 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+    on
+      ? 'bg-indigo-600 text-white'
+      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+  }`;
+
 interface SwitchRowProps {
   id: string;
   label: string;
@@ -118,6 +126,11 @@ const SwitchRow: React.FC<SwitchRowProps> = ({ id, label, checked, onChange }) =
   </div>
 );
 
+interface Entry {
+  lab: LabName;
+  date: string;
+}
+
 export const BlockedTimes: React.FC<BlockedTimesProps> = ({
   blocks,
   reservations,
@@ -126,7 +139,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
   defaultLab = 'Biology Laboratory',
   className = '',
 }) => {
-  const [lab, setLab] = useState<LabName>(defaultLab);
+  const [selectedLabs, setSelectedLabs] = useState<LabName[]>([defaultLab]);
   const [mode, setMode] = useState<RepeatMode>('single');
   const [date, setDate] = useState('');
   const [until, setUntil] = useState('');
@@ -144,28 +157,35 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
   const startMin = toMinutes(start);
   const endMin = toMinutes(end);
   const isRepeating = mode !== 'single';
+  const allLabsSelected = selectedLabs.length === labs.length;
 
   const dates = useMemo(
     () => expandDates({ mode, date, until, weekdays, includeWeekends }),
     [mode, date, until, weekdays, includeWeekends]
   );
 
-  // Days that are already closed for this lab (same or wider time), so we don't save them twice.
+  // Every (laboratory, day) pair the form would close, in laboratory order
+  const entries = useMemo<Entry[]>(
+    () => labs.filter((l) => selectedLabs.includes(l)).flatMap((l) => dates.map((d) => ({ lab: l, date: d }))),
+    [selectedLabs, dates]
+  );
+
+  // Days that are already closed for each lab (same or wider time), so we don't save them twice.
   const alreadyClosed = useMemo(() => {
     const closed = new Set<string>();
     for (const b of blocks) {
-      if (b.lab !== lab) continue;
       const covers = b.fullDay || (!fullDay && b.start <= startMin && b.end >= endMin);
-      if (covers) closed.add(b.date);
+      if (covers) closed.add(`${b.lab}|${b.date}`);
     }
     return closed;
-  }, [blocks, lab, fullDay, startMin, endMin]);
+  }, [blocks, fullDay, startMin, endMin]);
 
-  const toSave = useMemo(() => dates.filter((d) => !alreadyClosed.has(d)), [dates, alreadyClosed]);
-  const skipped = dates.length - toSave.length;
+  const toSave = useMemo(() => entries.filter((e) => !alreadyClosed.has(`${e.lab}|${e.date}`)), [entries, alreadyClosed]);
+  const skipped = entries.length - toSave.length;
 
   let problem: string | null = null;
-  if (date && date < todayKey) problem = 'Pick today or a later date.';
+  if (selectedLabs.length === 0) problem = 'Pick at least one laboratory.';
+  else if (date && date < todayKey) problem = 'Pick today or a later date.';
   else if (isRepeating && date && until && until < date) problem = 'The last day must be on or after the first day.';
   else if (isRepeating && date && until && daysBetween(date, until) > MAX_SPAN_DAYS)
     problem = 'Pick a span of one year or less.';
@@ -173,6 +193,8 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
   else if (!fullDay && (!start || !end || endMin <= startMin)) problem = 'The end time must be after the start time.';
   else if (dates.length > MAX_DAYS)
     problem = `That is ${dates.length} days. Close up to ${MAX_DAYS} days at a time.`;
+  else if (entries.length > MAX_ENTRIES)
+    problem = `That is ${entries.length} entries (days times laboratories). Close up to ${MAX_ENTRIES} at a time.`;
   else if (isRepeating && date && until && dates.length === 0)
     problem = 'No matching days fall between those dates.';
 
@@ -180,26 +202,31 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
 
   // Bookings that already exist in the time being closed. They are NOT cancelled, so the admin should know.
   const conflicts = useMemo(() => {
-    if (dates.length === 0) return 0;
+    if (dates.length === 0 || selectedLabs.length === 0) return 0;
     const daySet = new Set(dates);
     return reservations.filter((r) => {
-      if (r.lab !== lab || !daySet.has(r.date) || r.status === 'Rejected') return false;
+      if (!selectedLabs.includes(r.lab) || !daySet.has(r.date) || r.status === 'Rejected') return false;
       if (fullDay) return true;
       const range = parseTimeSlot(r.timeSlot);
       return range ? range.start < endMin && range.end > startMin : false;
     }).length;
-  }, [reservations, lab, dates, fullDay, startMin, endMin]);
+  }, [reservations, selectedLabs, dates, fullDay, startMin, endMin]);
 
   const upcoming = useMemo(
     () =>
       blocks
         .filter((b) => b.date >= todayKey)
-        .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start),
+        .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || a.lab.localeCompare(b.lab)),
     [blocks, todayKey]
   );
 
   const toggleWeekday = (value: number) =>
     setWeekdays((current) => (current.includes(value) ? current.filter((d) => d !== value) : [...current, value]));
+
+  const toggleLab = (lab: LabName) =>
+    setSelectedLabs((current) => (current.includes(lab) ? current.filter((l) => l !== lab) : [...current, lab]));
+
+  const toggleAllLabs = () => setSelectedLabs(allLabsSelected ? [] : [...labs]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,10 +238,10 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
     setNotice(null);
 
     let saved = 0;
-    for (const day of toSave) {
+    for (const entry of toSave) {
       const ok = await onAdd({
-        lab,
-        date: day,
+        lab: entry.lab,
+        date: entry.date,
         fullDay,
         start: fullDay ? 0 : startMin,
         end: fullDay ? 24 * 60 : endMin,
@@ -231,19 +258,28 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
       setDate('');
       setUntil('');
       setReason('');
-      setNotice(`Closed ${saved} ${saved === 1 ? 'day' : 'days'}.`);
+      setNotice(`Closed ${saved} ${saved === 1 ? 'entry' : 'entries'}.`);
     } else {
       setNotice(
-        `Saved ${saved} of ${total}. The rest did not save, so check the message at the top of the page and try again. Days already saved are skipped on retry.`
+        `Saved ${saved} of ${total}. The rest did not save, so check the message at the top of the page and try again. Entries already saved are skipped on retry.`
       );
     }
   };
 
   const buttonLabel = () => {
-    if (saving) return `Saving ${progress} of ${toSave.length}…`;
     const n = toSave.length;
-    if (fullDay) return n > 1 ? `Close ${n} full days` : 'Close for the whole day';
-    return n > 1 ? `Close ${n} days` : 'Close this time';
+    if (saving) return `Saving ${progress} of ${n}…`;
+    if (n <= 1) return fullDay ? 'Close for the whole day' : 'Close this time';
+    return fullDay ? `Close ${n} full days` : `Close ${n} times`;
+  };
+
+  const summary = () => {
+    if (toSave.length === 0) return 'All of these are already closed.';
+    const labText = selectedLabs.length > 1 ? ` across ${selectedLabs.length} laboratories` : '';
+    const dayText = `${dates.length} ${dates.length === 1 ? 'day' : 'days'}`;
+    const entryText = `${toSave.length} ${toSave.length === 1 ? 'entry' : 'entries'}`;
+    const skipText = skipped > 0 ? `, skipping ${skipped} already closed` : '';
+    return `This will close ${dayText}${labText} (${entryText})${skipText}.`;
   };
 
   return (
@@ -256,17 +292,41 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
       <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Laboratories (pick one or more) */}
           <div className="space-y-2">
-            <label htmlFor="block-lab" className={labelClass}>
-              Laboratory
-            </label>
-            <select id="block-lab" value={lab} onChange={(e) => setLab(e.target.value as LabName)} className={fieldClass}>
-              {labs.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            <span id="block-labs-label" className={labelClass}>
+              Laboratories
+            </span>
+            <div role="group" aria-labelledby="block-labs-label" className="flex flex-wrap gap-2">
+              {labs.map((l) => {
+                const on = selectedLabs.includes(l);
+                return (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      toggleLab(l);
+                      setNotice(null);
+                    }}
+                    className={chipClass(on)}
+                  >
+                    {shortLab(l)}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-pressed={allLabsSelected}
+                onClick={() => {
+                  toggleAllLabs();
+                  setNotice(null);
+                }}
+                className={chipClass(allLabsSelected)}
+              >
+                All labs
+              </button>
+            </div>
           </div>
 
           {/* How many days */}
@@ -364,11 +424,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
                       type="button"
                       aria-pressed={on}
                       onClick={() => toggleWeekday(d.value)}
-                      className={`h-11 min-w-12 rounded-xl px-3 text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                        on
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                      }`}
+                      className={`${chipClass(on)} min-w-12`}
                     >
                       {d.label}
                     </button>
@@ -432,18 +488,8 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
             </p>
           )}
 
-          {!problem && isRepeating && dates.length > 0 && (
-            <p className="text-xs font-medium tabular-nums text-slate-600 dark:text-slate-400">
-              {toSave.length === 0
-                ? 'All of these days are already closed.'
-                : `This will close ${toSave.length} ${toSave.length === 1 ? 'day' : 'days'}${
-                    skipped > 0 ? `, and skip ${skipped} already closed` : ''
-                  }.`}
-            </p>
-          )}
-
-          {!problem && !isRepeating && dates.length === 1 && skipped === 1 && (
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">This time is already closed.</p>
+          {!problem && dates.length > 0 && (isRepeating || selectedLabs.length > 1 || skipped > 0) && (
+            <p className="text-xs font-medium tabular-nums text-slate-600 dark:text-slate-400">{summary()}</p>
           )}
 
           {!problem && conflicts > 0 && (
