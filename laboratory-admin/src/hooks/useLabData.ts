@@ -7,8 +7,6 @@ import { toHistoryRecord, toReservation } from '../student/logic';
 import type { BorrowRequest, LabRequest, RequestStatus, StudentRequest } from '../student/types';
 import type { EquipmentItem, HistoryRecord, Reservation, ReservationStatus } from '../types';
 
-const isRequestId = (id: string) => id.startsWith('REQ-');
-
 /** Borrow requests only have three words in Activity Logs. */
 const historyStatus: Record<RequestStatus, HistoryRecord['status']> = {
   Pending: 'Pending',
@@ -16,7 +14,7 @@ const historyStatus: Record<RequestStatus, HistoryRecord['status']> = {
   Rejected: 'Already Done',
 };
 
-/** A student's lab request, shaped like the admin's own Reservation. */
+/** A student's lab request, shaped like the admin's Reservation. */
 const toLabReservation = (request: LabRequest): Reservation => {
   const base = toReservation({ ...request, items: request.items ?? [] });
   const notes = [
@@ -34,14 +32,14 @@ const toBorrowRecord = (request: BorrowRequest): HistoryRecord => ({
   status: historyStatus[request.status],
 });
 
-/** Everything the admin screens need, kept live from the Realtime Database. */
+/**
+ * Everything the admin screens need, kept live from the Realtime Database.
+ * Reservations and Activity Logs come from the student requests in /requests.
+ */
 export function useLabData() {
   // Stock counts are adjusted by +/- amounts (transactions), so two admins never overwrite each other.
   const equipment = useRealtimeList<EquipmentItem>('equipment', { counters: ['available'] });
-  const reservations = useRealtimeList<Reservation>('reservations');
-  const history = useRealtimeList<HistoryRecord>('history');
 
-  // Requests sent from the student page (/student)
   const [requests, setRequests] = useState<StudentRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(true);
   const [requestsError, setRequestsError] = useState<Error | null>(null);
@@ -75,14 +73,8 @@ export function useLabData() {
     [requests]
   );
 
-  const mergedReservations = useMemo(
-    () => [...reservations.items, ...labRequests.map(toLabReservation)],
-    [reservations.items, labRequests]
-  );
-  const mergedHistory = useMemo(
-    () => [...history.items, ...borrowRequests.map(toBorrowRecord)],
-    [history.items, borrowRequests]
-  );
+  const reservations = useMemo(() => labRequests.map(toLabReservation), [labRequests]);
+  const history = useMemo(() => borrowRequests.map(toBorrowRecord), [borrowRequests]);
 
   /** Approve / reject a student request, and keep the "taken times" list in step. */
   const setRequestStatus = useCallback(
@@ -98,50 +90,35 @@ export function useLabData() {
     [labRequests]
   );
 
-  // LabSchedule calls this like a normal state setter. Student requests go to /requests,
-  // everything else goes to /reservations exactly as before.
+  // LabSchedule calls this like a normal state setter. Any status change is saved to /requests.
   const setReservations: Dispatch<SetStateAction<Reservation[]>> = useCallback(
     (action) => {
-      const next = typeof action === 'function' ? action(mergedReservations) : action;
-      const before = new Map(mergedReservations.map((r) => [r.id, r]));
-      const nativeNext: Reservation[] = [];
-
+      const next = typeof action === 'function' ? action(reservations) : action;
+      const before = new Map(reservations.map((r) => [r.id, r]));
       for (const res of next) {
-        if (isRequestId(res.id)) {
-          const prev = before.get(res.id);
-          if (prev && prev.status !== res.status) {
-            setRequestStatus(res.id, res.status).catch((err: unknown) => {
-              console.error('Could not update request:', err);
-              setRequestWriteError('Could not update that request. Check your connection and try again.');
-            });
-          }
-        } else {
-          nativeNext.push(res);
+        const prev = before.get(res.id);
+        if (prev && prev.status !== res.status) {
+          setRequestStatus(res.id, res.status).catch((err: unknown) => {
+            console.error('Could not update request:', err);
+            setRequestWriteError('Could not update that request. Check your connection and try again.');
+          });
         }
       }
-
-      const nativeChanged =
-        nativeNext.length !== reservations.items.length ||
-        nativeNext.some((res, i) => res !== reservations.items[i]);
-      if (nativeChanged) reservations.setItems(nativeNext);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mergedReservations, reservations.items, reservations.setItems, setRequestStatus]
+    [reservations, setRequestStatus]
   );
 
   return {
     equipment: equipment.items,
     setEquipment: equipment.setItems,
-    reservations: mergedReservations,
+    reservations,
     setReservations,
-    history: mergedHistory,
-    loading: equipment.loading || reservations.loading || history.loading || requestsLoading,
-    error: equipment.error ?? reservations.error ?? history.error ?? requestsError,
-    writeError: equipment.writeError ?? reservations.writeError ?? history.writeError ?? requestWriteError,
+    history,
+    loading: equipment.loading || requestsLoading,
+    error: equipment.error ?? requestsError,
+    writeError: equipment.writeError ?? requestWriteError,
     clearWriteError: () => {
       equipment.clearWriteError();
-      reservations.clearWriteError();
-      history.clearWriteError();
       setRequestWriteError(null);
     },
   };
