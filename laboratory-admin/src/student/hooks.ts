@@ -75,7 +75,7 @@ export function useStudentData() {
     []
   );
 
-  // Live status (Pending / Approved / Rejected) for each request made on this phone
+  // Live status (Pending / Approved / Rejected), reject reason and returned time for each request made on this phone
   const idsKey = requests.map((r) => r.id).join(',');
   useEffect(() => {
     const unsubscribers = idsKey
@@ -83,15 +83,30 @@ export function useStudentData() {
       .filter(Boolean)
       .map((id) =>
         onValue(
-          ref(db, `requests/${id}/status`),
+          ref(db, `requests/${id}`),
           (snap) => {
-            const status = snap.val() as RequestStatus | null;
-            if (!status) return;
-            setRequests((prev) =>
-              prev.some((r) => r.id === id && r.status !== status)
-                ? prev.map((r) => (r.id === id ? { ...r, status } : r))
-                : prev
-            );
+            const value = snap.val() as {
+              status?: RequestStatus;
+              rejectReason?: string;
+              returnedAt?: string;
+            } | null;
+            if (!value?.status) return;
+            const { status, rejectReason, returnedAt } = value;
+            setRequests((prev) => {
+              const current = prev.find((r) => r.id === id);
+              if (!current) return prev;
+              const unchanged =
+                current.status === status &&
+                current.rejectReason === rejectReason &&
+                (current.kind !== 'borrow' || current.returnedAt === returnedAt);
+              if (unchanged) return prev;
+              return prev.map((r) => {
+                if (r.id !== id) return r;
+                return r.kind === 'borrow'
+                  ? { ...r, status, rejectReason, returnedAt }
+                  : { ...r, status, rejectReason };
+              });
+            });
           },
           (error) => console.error('Could not read request status:', error)
         )

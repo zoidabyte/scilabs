@@ -449,8 +449,10 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({
     [labReservations, statusFilter]
   );
 
-  const handleUpdateStatus = (id: string, newStatus: 'Approved' | 'Rejected') => {
-    setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
+  const handleUpdateStatus = (id: string, newStatus: 'Approved' | 'Rejected', reason?: string) => {
+    setReservations((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status: newStatus, rejectReason: reason } : r))
+    );
   };
 
   // Opening a request also switches to its lab and jumps the calendar to its day

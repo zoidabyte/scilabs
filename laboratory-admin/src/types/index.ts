@@ -37,6 +37,8 @@ export interface Reservation {
   researchCodename?: string;
   additionalStudents?: Array<{ name: string; grade: string; section: string }>;
   items?: Array<{ name: string; qty: number }>;
+  /** Why the request was rejected (the admin can leave this blank). Students see it. */
+  rejectReason?: string;
 }
 
 /** A date or time the admin closed a laboratory, so students can't book it. */
@@ -59,5 +61,12 @@ export interface HistoryRecord {
   studentName: string;
   studentInfo: string;
   requestedItems: string;
-  status: 'Scheduled' | 'Ongoing' | 'Pending' | 'Already Done';
-}
+  status: 'Scheduled' | 'Ongoing' | 'Overdue' | 'Pending' | 'Already Done';
+  /** The fields below are filled in for requests sent from the student page. */
+  source?: 'borrow' | 'lab';
+  requestStatus?: ReservationStatus;
+  /** Borrow requests only: the apparatus has been handed back. */
+  returned?: boolean;
+  /** Small line under the items, like "Returned Nov 30, 2:10 PM" or "Rejected: broken glassware". */
+  note?: string;
+} 

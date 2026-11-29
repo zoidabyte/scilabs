@@ -17,7 +17,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
     styles = 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25 shadow-xs shadow-indigo-500/5';
   } else if (['SCHEDULED'].includes(statusUpper)) {
     styles = 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25 shadow-xs shadow-sky-500/5';
-  } else if (['REJECTED', 'OUT OF ORDER', 'OUT OF STOCK'].includes(statusUpper)) {
+  } else if (['REJECTED', 'OVERDUE', 'OUT OF ORDER', 'OUT OF STOCK'].includes(statusUpper)) {
     styles = 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25 shadow-xs shadow-rose-500/5';
   }
 

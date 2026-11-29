@@ -1,18 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { onValue, push, ref, update } from 'firebase/database';
+import { onValue, push, ref, runTransaction, update } from 'firebase/database';
 import { db } from '../lib/firebase.ts';
 import { useRealtimeList } from '../lib/useRealtimeList';
 import { describeItems, toHistoryRecord, toReservation } from '../student/logic';
-import type { BorrowRequest, LabRequest, RequestStatus, StudentRequest } from '../student/types';
+import type {
+  BorrowRequest,
+  LabRequest,
+  RequestedItem,
+  RequestStatus,
+  StudentRequest,
+} from '../student/types';
 import type { EquipmentItem, HistoryRecord, LabBlock, Reservation, ReservationStatus } from '../types';
 import { formatClock, toDateKey } from '../utils/schedule';
 
 /** A "full day" closure is stored as 00:00 to 24:00, so it overlaps any time slot a student could pick. */
 const FULL_DAY_END = 24 * 60;
 
-/** Borrow requests only have three words in Activity Logs. */
-const historyStatus: Record<RequestStatus, HistoryRecord['status']> = {
+const stampFmt = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+/** Shown to the admin when approving would take more stock than is left. */
+class StockError extends Error {}
+
+/** Lab requests: Approved stays Ongoing here, then Activity Logs works out Scheduled / Ongoing / Already Done. */
+const labHistoryStatus: Record<RequestStatus, HistoryRecord['status']> = {
   Pending: 'Pending',
   Approved: 'Ongoing',
   Rejected: 'Already Done',
@@ -27,24 +43,58 @@ const toLabReservation = (request: LabRequest): Reservation => {
     status: request.status,
     createdAt: request.createdAt,
     researchCodename: request.researchCodename,
+    rejectReason: request.rejectReason,
     additionalStudents: Array.isArray(request.additionalStudents) ? request.additionalStudents : undefined,
     items: items.map(({ name, qty }) => ({ name, qty })),
   };
 };
 
-/** A student's borrow request, shaped like an Activity Logs row. */
-const toBorrowRecord = (request: BorrowRequest): HistoryRecord => ({
-  ...toHistoryRecord({ ...request, items: request.items ?? [] }),
-  status: historyStatus[request.status],
-});
-
 /**
- * A student's lab request, shaped like an Activity Logs row.
- * Approved lab requests are:
- *  - Scheduled    -> the session hasn't started yet (later today or another day)
- *  - Ongoing      -> we're inside the session's start/end time right now
- *  - Already Done -> the session has ended
+ * A student's borrow request, shaped like an Activity Logs row.
+ *  - Pending                      -> Pending
+ *  - Rejected                     -> Already Done (with the reason as a note)
+ *  - Approved and handed back     -> Already Done ("Returned ...")
+ *  - Approved, needed in the future -> Scheduled
+ *  - Approved, needed today       -> Ongoing
+ *  - Approved, needed date passed and not returned -> Overdue
  */
+const toBorrowRecord = (request: BorrowRequest, todayKey: string): HistoryRecord => {
+  const returnedAt = request.returnedAt ? new Date(request.returnedAt) : null;
+  const returned = returnedAt !== null && !Number.isNaN(returnedAt.getTime());
+
+  let status: HistoryRecord['status'] = 'Pending';
+  let note: string | undefined;
+
+  if (request.status === 'Rejected') {
+    status = 'Already Done';
+    note = request.rejectReason ? `Rejected: ${request.rejectReason}` : 'Rejected';
+  } else if (request.status === 'Approved') {
+    if (returned && returnedAt) {
+      status = 'Already Done';
+      note = `Returned ${stampFmt.format(returnedAt)}`;
+    } else if (request.neededOn < todayKey) {
+      status = 'Overdue';
+      note = `Not returned yet. It was needed on ${request.neededOn}.`;
+    } else if (request.neededOn === todayKey) {
+      status = 'Ongoing';
+      note = 'Needed today';
+    } else {
+      status = 'Scheduled';
+      note = `Needed on ${request.neededOn}`;
+    }
+  }
+
+  return {
+    ...toHistoryRecord({ ...request, items: request.items ?? [] }),
+    status,
+    source: 'borrow',
+    requestStatus: request.status,
+    returned,
+    note,
+  };
+};
+
+/** A student's lab request, shaped like an Activity Logs row. */
 const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number): HistoryRecord => {
   const created = new Date(request.createdAt);
   const items = request.items ?? [];
@@ -54,7 +104,7 @@ const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number):
   const sessionStarted =
     request.date < todayKey || (request.date === todayKey && request.start <= nowMinutes);
 
-  let status: HistoryRecord['status'] = historyStatus[request.status];
+  let status: HistoryRecord['status'] = labHistoryStatus[request.status];
   if (request.status === 'Approved') {
     if (sessionOver) status = 'Already Done';
     else if (sessionStarted) status = 'Ongoing';
@@ -73,6 +123,9 @@ const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number):
     studentInfo: `${request.student.grade} - ${request.student.section}`,
     requestedItems: parts.join(' · '),
     status,
+    source: 'lab',
+    requestStatus: request.status,
+    note: request.status === 'Rejected' && request.rejectReason ? `Rejected: ${request.rejectReason}` : undefined,
   };
 };
 
@@ -118,7 +171,7 @@ export function useLabData() {
     []
   );
 
-  // Ticks every minute so Scheduled -> Ongoing -> Already Done updates by itself while the page is open.
+  // Ticks every minute so Scheduled -> Ongoing -> Already Done (and Overdue) update by themselves.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
@@ -178,26 +231,116 @@ export function useLabData() {
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
     return [
       ...legacyHistory,
-      ...borrowRequests.map(toBorrowRecord),
+      ...borrowRequests.map((r) => toBorrowRecord(r, todayKey)),
       ...labRequests.map((r) => toLabRecord(r, todayKey, nowMinutes)),
     ];
   }, [legacyHistory, borrowRequests, labRequests, now]);
 
-  /** Approve / reject a student request, and keep the "taken times" list in step. */
+  /* ---------- Stock ---------- */
+
+  /**
+   * Take items out of stock (sign -1) or put them back (sign +1), one safe transaction per item.
+   * If any item can't be changed (for example, not enough left), everything already changed is put back.
+   */
+  const changeStock = useCallback(
+    async (items: RequestedItem[], sign: 1 | -1): Promise<{ undo: () => Promise<void> }> => {
+      const applied: RequestedItem[] = [];
+
+      const shift = async (item: RequestedItem, direction: 1 | -1, strict: boolean) => {
+        const total = equipment.items.find((e) => e.id === item.id)?.total;
+        return runTransaction(ref(db, `equipment/${item.id}/available`), (current: unknown) => {
+          if (current === null) return 0; // first guess before the real value arrives; Firebase retries
+          if (typeof current !== 'number') return undefined;
+          const next = current + direction * item.qty;
+          if (next < 0) return strict ? undefined : 0; // abort when there isn't enough
+          return total !== undefined ? Math.min(next, total) : next;
+        });
+      };
+
+      const undo = async () => {
+        for (const item of applied) {
+          try {
+            await shift(item, (sign * -1) as 1 | -1, false);
+          } catch (err) {
+            console.error('Could not put stock back for', item.name, err);
+          }
+        }
+      };
+
+      for (const item of items) {
+        let committed = false;
+        try {
+          committed = (await shift(item, sign, true)).committed;
+        } catch (err) {
+          console.error('Stock change failed for', item.name, err);
+        }
+        if (!committed) {
+          await undo();
+          throw new StockError(
+            sign === -1
+              ? `Not enough "${item.name}" in stock to approve this request.`
+              : `Could not return "${item.name}" to stock. Try again.`
+          );
+        }
+        applied.push(item);
+      }
+
+      return { undo };
+    },
+    [equipment.items]
+  );
+
+  /* ---------- Approve / reject ---------- */
+
+  /**
+   * Approve / reject a student request, and keep the "taken times" list in step.
+   * Borrow requests also move stock: approving takes the items out, rejecting an approved one puts them back.
+   * A rejection can carry a short reason that the student sees.
+   */
   const setRequestStatus = useCallback(
-    async (id: string, status: ReservationStatus) => {
-      const updates: Record<string, unknown> = { [`requests/${id}/status`]: status };
+    async (id: string, status: ReservationStatus, reason?: string) => {
       const lab = labRequests.find((r) => r.id === id);
+      const borrow = borrowRequests.find((r) => r.id === id);
+      if (borrow?.returnedAt) return; // already handed back, nothing left to change
+
+      const trimmed = reason?.trim();
+      const updates: Record<string, unknown> = {
+        [`requests/${id}/status`]: status,
+        [`requests/${id}/decidedAt`]: new Date().toISOString(),
+        // null removes an old reason when the request is approved
+        [`requests/${id}/rejectReason`]: status === 'Rejected' && trimmed ? trimmed.slice(0, 200) : null,
+      };
       if (lab) {
         updates[`busy/${lab.lab}/${lab.date}/${id}`] =
           status === 'Rejected' ? null : { start: lab.start, end: lab.end };
       }
-      await update(ref(db), updates);
+
+      // Borrowed apparatus: stock moves only when the request starts or stops holding items
+      let stock: { undo: () => Promise<void> } | null = null;
+      if (borrow) {
+        const holdingBefore = borrow.status === 'Approved';
+        const holdingAfter = status === 'Approved';
+        const items = borrow.items ?? [];
+        if (!holdingBefore && holdingAfter) stock = await changeStock(items, -1);
+        else if (holdingBefore && !holdingAfter) stock = await changeStock(items, 1);
+      }
+
+      try {
+        await update(ref(db), updates);
+      } catch (err) {
+        if (stock) await stock.undo();
+        throw err;
+      }
     },
-    [labRequests]
+    [labRequests, borrowRequests, changeStock]
   );
 
-  // LabSchedule calls this like a normal state setter. Any status change is saved to /requests.
+  const reportFailure = useCallback((err: unknown, fallback: string) => {
+    console.error(fallback, err);
+    setRequestWriteError(err instanceof StockError ? err.message : fallback);
+  }, []);
+
+  // LabSchedule calls this like a normal state setter. Any status change (and reject reason) is saved to /requests.
   const setReservations: Dispatch<SetStateAction<Reservation[]>> = useCallback(
     (action) => {
       const next = typeof action === 'function' ? action(reservations) : action;
@@ -205,15 +348,48 @@ export function useLabData() {
       for (const res of next) {
         const prev = before.get(res.id);
         if (prev && prev.status !== res.status) {
-          setRequestStatus(res.id, res.status).catch((err: unknown) => {
-            console.error('Could not update request:', err);
-            setRequestWriteError('Could not update that request. Check your connection and try again.');
-          });
+          setRequestStatus(res.id, res.status, res.rejectReason).catch((err: unknown) =>
+            reportFailure(err, 'Could not update that request. Check your connection and try again.')
+          );
         }
       }
     },
-    [reservations, setRequestStatus]
+    [reservations, setRequestStatus, reportFailure]
   );
+
+  /** Activity Logs: approve or reject a borrow request. */
+  const updateBorrowStatus = useCallback(
+    async (id: string, status: ReservationStatus, reason?: string) => {
+      try {
+        await setRequestStatus(id, status, reason);
+      } catch (err) {
+        reportFailure(err, 'Could not update that request. Check your connection and try again.');
+      }
+    },
+    [setRequestStatus, reportFailure]
+  );
+
+  /** Activity Logs: the apparatus was handed back. Puts the items back into stock. */
+  const markReturned = useCallback(
+    async (id: string) => {
+      const borrow = borrowRequests.find((r) => r.id === id);
+      if (!borrow || borrow.status !== 'Approved' || borrow.returnedAt) return;
+      try {
+        const stock = await changeStock(borrow.items ?? [], 1);
+        try {
+          await update(ref(db), { [`requests/${id}/returnedAt`]: new Date().toISOString() });
+        } catch (err) {
+          await stock.undo();
+          throw err;
+        }
+      } catch (err) {
+        reportFailure(err, 'Could not mark that as returned. Check your connection and try again.');
+      }
+    },
+    [borrowRequests, changeStock, reportFailure]
+  );
+
+  /* ---------- Closed dates and times ---------- */
 
   /** Close a lab for a date (full day, or just a time range). Saved in one atomic update to /blocks and /busy. */
   const addBlock = useCallback(async (block: Omit<LabBlock, 'id' | 'createdAt'>): Promise<boolean> => {
@@ -267,6 +443,8 @@ export function useLabData() {
     blocks,
     addBlock,
     removeBlock,
+    updateBorrowStatus,
+    markReturned,
     equipment: equipment.items,
     setEquipment: equipment.setItems,
     reservations,

@@ -22,6 +22,10 @@ interface BaseRequest {
   purpose: string;
   items: RequestedItem[];
   status: RequestStatus;
+  /** Set by the admin when a request is rejected. Optional. */
+  rejectReason?: string;
+  /** ISO timestamp of when the admin approved or rejected it. */
+  decidedAt?: string;
 }
 
 /** "I need these apparatus on this day." */
@@ -29,6 +33,8 @@ export interface BorrowRequest extends BaseRequest {
   kind: 'borrow';
   /** YYYY-MM-DD */
   neededOn: string;
+  /** ISO timestamp of when the apparatus was handed back. Set by the admin. */
+  returnedAt?: string;
 }
 
 /** "I want this laboratory at this time" (apparatus optional). */

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, CheckCircle, XCircle, Plus, Minus, FlaskConical, CalendarCheck } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
@@ -9,11 +9,13 @@ interface ReservationModalProps {
   item: EquipmentItem | Reservation | null;
   type: 'equipment' | 'reservation';
   onClose: () => void;
-  onUpdateStatus?: (id: string, newStatus: 'Approved' | 'Rejected') => void;
+  /** `reason` is only sent when rejecting, and only if the admin typed one. */
+  onUpdateStatus?: (id: string, newStatus: 'Approved' | 'Rejected', reason?: string) => void;
   onUpdateStock?: (id: string, amount: number) => void;
 }
 
 const EXIT_MS = 300;
+const MAX_REASON = 200;
 
 const sentFmt = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -56,6 +58,17 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   const lastItemRef = useRef<EquipmentItem | Reservation | null>(null);
   if (item) lastItemRef.current = item;
   const displayed = item ?? lastItemRef.current;
+
+  // Reject flow: first click on "Reject" asks for an optional reason
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+
+  // Start fresh whenever a different request opens, or the modal closes
+  const displayedId = displayed?.id;
+  useEffect(() => {
+    setRejecting(false);
+    setReason('');
+  }, [displayedId, isOpen]);
 
   // Lock page scroll + close on Escape while open
   useEffect(() => {
@@ -183,6 +196,10 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 <StatusBadge status={reservation.status} />
               </div>
 
+              {reservation.status === 'Rejected' && reservation.rejectReason && (
+                <InfoBlock label="Reason for rejection">{reservation.rejectReason}</InfoBlock>
+              )}
+
               <InfoRow label="Student">
                 <span className="font-bold text-slate-800 dark:text-slate-200">{reservation.studentName}</span>
               </InfoRow>
@@ -238,28 +255,69 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
               {hasSentAt && sentAt && <InfoRow label="Sent">{sentFmt.format(sentAt)}</InfoRow>}
             </div>
 
-            <div className="flex gap-3 pt-2">
-              <button
-                onClick={() => {
-                  onUpdateStatus?.(reservation.id, 'Approved');
-                  onClose();
-                }}
-                disabled={reservation.status === 'Approved'}
-                className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all duration-300 ease-smooth shadow-md shadow-emerald-500/20 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-500/30 active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:active:scale-100"
-              >
-                <CheckCircle size={18} /> Approve Request
-              </button>
-              <button
-                onClick={() => {
-                  onUpdateStatus?.(reservation.id, 'Rejected');
-                  onClose();
-                }}
-                disabled={reservation.status === 'Rejected'}
-                className="flex-1 py-3 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all duration-300 ease-smooth shadow-md shadow-rose-500/20 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-rose-500/30 active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:active:scale-100"
-              >
-                <XCircle size={18} /> Reject Request
-              </button>
-            </div>
+            {rejecting ? (
+              /* Step 2 of rejecting: optional reason the student will see */
+              <div className="space-y-3 pt-2">
+                <label
+                  htmlFor="reject-reason"
+                  className="block text-[11px] font-bold text-slate-400 uppercase tracking-widest pl-1"
+                >
+                  Reason (optional, the student will see this)
+                </label>
+                <textarea
+                  id="reject-reason"
+                  rows={3}
+                  maxLength={MAX_REASON}
+                  autoFocus
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="e.g. The laboratory is being cleaned that day"
+                  className="w-full resize-none rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-rose-500 focus:ring-4 focus:ring-rose-500/15 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <p className="text-right text-xs tabular-nums text-slate-400">
+                  {reason.length}/{MAX_REASON}
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRejecting(false)}
+                    className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs transition-all duration-300 ease-smooth active:scale-[0.97]"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateStatus?.(reservation.id, 'Rejected', reason.trim() || undefined);
+                      onClose();
+                    }}
+                    className="flex-1 py-3 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all duration-300 ease-smooth shadow-md shadow-rose-500/20 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-rose-500/30 active:translate-y-0 active:scale-[0.97]"
+                  >
+                    <XCircle size={18} /> Confirm Reject
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => {
+                    onUpdateStatus?.(reservation.id, 'Approved');
+                    onClose();
+                  }}
+                  disabled={reservation.status === 'Approved'}
+                  className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all duration-300 ease-smooth shadow-md shadow-emerald-500/20 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-500/30 active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:active:scale-100"
+                >
+                  <CheckCircle size={18} /> Approve Request
+                </button>
+                <button
+                  onClick={() => setRejecting(true)}
+                  disabled={reservation.status === 'Rejected'}
+                  className="flex-1 py-3 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all duration-300 ease-smooth shadow-md shadow-rose-500/20 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-rose-500/30 active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:active:scale-100"
+                >
+                  <XCircle size={18} /> Reject Request
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
