@@ -20,8 +20,14 @@ const toTime = (s: string): number => {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hours, Number(m[5])).getTime();
 };
 
+/** Open on what needs attention: Pending first, otherwise the first tab that has records. */
+const pickStartTab = (history: HistoryRecord[]): HistoryFilter => {
+  if (history.some((h) => h.status === 'Pending')) return 'Pending';
+  return tabs.find((tab) => history.some((h) => h.status === tab)) ?? 'Ongoing';
+};
+
 export const History: React.FC<HistoryProps> = ({ history }) => {
-  const [filter, setFilter] = useState<HistoryFilter>('Ongoing');
+  const [filter, setFilter] = useState<HistoryFilter>(() => pickStartTab(history));
 
   const filteredHistory = history
     .filter((h) => h.status === filter)

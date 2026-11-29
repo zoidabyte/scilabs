@@ -34,7 +34,8 @@ const toBorrowRecord = (request: BorrowRequest): HistoryRecord => ({
 
 /**
  * Everything the admin screens need, kept live from the Realtime Database.
- * Reservations and Activity Logs come from the student requests in /requests.
+ * Lab Schedule comes from the student lab requests in /requests.
+ * Activity Logs combines the older records in /history with the student borrow requests.
  */
 export function useLabData() {
   // Stock counts are adjusted by +/- amounts (transactions), so two admins never overwrite each other.
@@ -44,6 +45,9 @@ export function useLabData() {
   const [requestsLoading, setRequestsLoading] = useState(true);
   const [requestsError, setRequestsError] = useState<Error | null>(null);
   const [requestWriteError, setRequestWriteError] = useState<string | null>(null);
+
+  // Older Activity Logs records. If this can't be read, Activity Logs still works with the requests.
+  const [legacyHistory, setLegacyHistory] = useState<HistoryRecord[]>([]);
 
   useEffect(
     () =>
@@ -64,6 +68,24 @@ export function useLabData() {
     []
   );
 
+  useEffect(
+    () =>
+      onValue(
+        ref(db, 'history'),
+        (snap) => {
+          const value = snap.val() as Record<string, object> | null;
+          setLegacyHistory(
+            value ? Object.entries(value).map(([id, fields]) => ({ ...fields, id }) as HistoryRecord) : []
+          );
+        },
+        (err) => {
+          console.warn('Could not read /history (check the database rules):', err);
+          setLegacyHistory([]);
+        }
+      ),
+    []
+  );
+
   const labRequests = useMemo(
     () => requests.filter((r): r is LabRequest => r.kind === 'lab'),
     [requests]
@@ -74,7 +96,10 @@ export function useLabData() {
   );
 
   const reservations = useMemo(() => labRequests.map(toLabReservation), [labRequests]);
-  const history = useMemo(() => borrowRequests.map(toBorrowRecord), [borrowRequests]);
+  const history = useMemo(
+    () => [...legacyHistory, ...borrowRequests.map(toBorrowRecord)],
+    [legacyHistory, borrowRequests]
+  );
 
   /** Approve / reject a student request, and keep the "taken times" list in step. */
   const setRequestStatus = useCallback(
