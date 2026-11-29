@@ -3,9 +3,10 @@ import type { Dispatch, SetStateAction } from 'react';
 import { onValue, ref, update } from 'firebase/database';
 import { db } from '../lib/firebase.ts';
 import { useRealtimeList } from '../lib/useRealtimeList';
-import { toHistoryRecord, toReservation } from '../student/logic';
+import { describeItems, toHistoryRecord, toReservation } from '../student/logic';
 import type { BorrowRequest, LabRequest, RequestStatus, StudentRequest } from '../student/types';
 import type { EquipmentItem, HistoryRecord, Reservation, ReservationStatus } from '../types';
+import { formatClock, toDateKey } from '../utils/schedule';
 
 /** Borrow requests only have three words in Activity Logs. */
 const historyStatus: Record<RequestStatus, HistoryRecord['status']> = {
@@ -32,10 +33,35 @@ const toBorrowRecord = (request: BorrowRequest): HistoryRecord => ({
   status: historyStatus[request.status],
 });
 
+/** A student's lab request, shaped like an Activity Logs row. */
+const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number): HistoryRecord => {
+  const created = new Date(request.createdAt);
+  const items = request.items ?? [];
+
+  const sessionOver =
+    request.date < todayKey || (request.date === todayKey && request.end <= nowMinutes);
+  let status: HistoryRecord['status'] = historyStatus[request.status];
+  if (request.status === 'Approved' && sessionOver) status = 'Already Done';
+
+  const parts = [
+    `${request.lab} · ${request.date} · ${formatClock(request.start)} - ${formatClock(request.end)}`,
+    items.length > 0 ? `Apparatus: ${describeItems(items)}` : '',
+  ].filter(Boolean);
+
+  return {
+    id: request.id,
+    dateTime: `${toDateKey(created)} ${formatClock(created.getHours() * 60 + created.getMinutes())}`,
+    studentName: request.student.name,
+    studentInfo: `${request.student.grade} - ${request.student.section}`,
+    requestedItems: parts.join(' · '),
+    status,
+  };
+};
+
 /**
  * Everything the admin screens need, kept live from the Realtime Database.
  * Lab Schedule comes from the student lab requests in /requests.
- * Activity Logs combines the older records in /history with the student borrow requests.
+ * Activity Logs combines the older records in /history with every student request.
  */
 export function useLabData() {
   // Stock counts are adjusted by +/- amounts (transactions), so two admins never overwrite each other.
@@ -96,10 +122,17 @@ export function useLabData() {
   );
 
   const reservations = useMemo(() => labRequests.map(toLabReservation), [labRequests]);
-  const history = useMemo(
-    () => [...legacyHistory, ...borrowRequests.map(toBorrowRecord)],
-    [legacyHistory, borrowRequests]
-  );
+
+  const history = useMemo(() => {
+    const now = new Date();
+    const todayKey = toDateKey(now);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return [
+      ...legacyHistory,
+      ...borrowRequests.map(toBorrowRecord),
+      ...labRequests.map((r) => toLabRecord(r, todayKey, nowMinutes)),
+    ];
+  }, [legacyHistory, borrowRequests, labRequests]);
 
   /** Approve / reject a student request, and keep the "taken times" list in step. */
   const setRequestStatus = useCallback(
