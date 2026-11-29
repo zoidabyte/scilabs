@@ -7,6 +7,8 @@ interface SidebarProps {
   setActivePage: (page: NavPage) => void;
   isOpen: boolean;
   onClose: () => void;
+  /** Number bubbles next to a page, like pending requests. Hidden when 0 or missing. */
+  badges?: Partial<Record<NavPage, number>>;
 }
 
 const navItems = [
@@ -16,7 +18,7 @@ const navItems = [
   { id: 'settings' as NavPage, label: 'Settings', icon: Settings },
 ];
 
-export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isOpen, onClose }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isOpen, onClose, badges = {} }) => {
   const activeIndex = navItems.findIndex((item) => item.id === activePage);
 
   // Escape closes the mobile drawer
@@ -74,11 +76,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isO
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activePage === item.id;
+            const count = badges[item.id] ?? 0;
             return (
               <button
                 key={item.id}
                 onClick={() => handleNavigate(item.id)}
                 aria-current={isActive ? 'page' : undefined}
+                aria-label={count > 0 ? `${item.label}, ${count} pending` : undefined}
                 className={`relative z-10 w-full h-11 flex items-center justify-between px-3.5 rounded-xl font-medium text-sm transition-colors duration-200 ${
                   isActive
                     ? 'text-white font-semibold'
@@ -94,7 +98,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isO
                   />
                   <span>{item.label}</span>
                 </div>
-                {isActive && <span className="w-1.5 h-1.5 rounded-full bg-white shadow-sm" />}
+
+                {count > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className={`inline-grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold leading-none tabular-nums ${
+                      isActive ? 'bg-white text-indigo-700' : 'bg-rose-600 text-white'
+                    }`}
+                  >
+                    {count > 99 ? '99+' : count}
+                  </span>
+                ) : (
+                  isActive && <span className="w-1.5 h-1.5 rounded-full bg-white shadow-sm" />
+                )}
               </button>
             );
           })}

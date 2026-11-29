@@ -37,6 +37,12 @@ function AdminApp({ user }: { user: User }) {
     clearWriteError,
   } = useLabData();
 
+  // Number bubbles in the sidebar: requests waiting for an answer
+  const badges: Partial<Record<NavPage, number>> = {
+    schedule: reservations.filter((r) => r.status === 'Pending').length,
+    history: history.filter((h) => h.status === 'Pending').length,
+  };
+
   const getHeaderDetails = () => {
     switch (activePage) {
       case 'apparatus':
@@ -126,6 +132,7 @@ function AdminApp({ user }: { user: User }) {
         setActivePage={setActivePage}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
+        badges={badges}
       />
 
       <main className="flex-1 min-w-0 z-10">

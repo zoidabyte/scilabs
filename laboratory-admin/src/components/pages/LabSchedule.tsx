@@ -37,20 +37,34 @@ const timeLabel = (res: Reservation) => {
   return range ? `${formatClock(range.start)} – ${formatClock(range.end)}` : res.timeSlot;
 };
 
+/** Small red number bubble, like a notification count. Hidden from screen readers (the text next to it says it). */
+const CountBubble: React.FC<{ count: number }> = ({ count }) => (
+  <span
+    aria-hidden="true"
+    className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1.5 text-[11px] font-semibold leading-none tabular-nums text-white"
+  >
+    {count > 99 ? '99+' : count}
+  </span>
+);
+
 /* ---------- Laboratory picker (solid pop-up, closes smoothly) ---------- */
 
 interface LabPickerProps {
   value: LabName;
   counts: Record<LabName, number>;
+  pending: Record<LabName, number>;
   onChange: (lab: LabName) => void;
 }
 
-const LabPicker: React.FC<LabPickerProps> = ({ value, counts, onChange }) => {
+const LabPicker: React.FC<LabPickerProps> = ({ value, counts, pending, onChange }) => {
   const [open, setOpen] = useState(false);
   const menu = usePresence(open, 160);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // Pending requests in the labs you are NOT looking at, so nothing gets missed
+  const otherPending = labs.reduce((sum, lab) => (lab === value ? sum : sum + pending[lab]), 0);
 
   useEffect(() => {
     if (!open) return;
@@ -101,13 +115,21 @@ const LabPicker: React.FC<LabPickerProps> = ({ value, counts, onChange }) => {
         className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-[#8895aa] bg-white px-3.5 text-sm font-medium text-slate-900 outline-none transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-slate-500 focus-visible:border-indigo-500 focus-visible:ring-4 focus-visible:ring-indigo-500/15 active:scale-[0.99] dark:border-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-400"
       >
         <span className="truncate">{value}</span>
-        <ChevronDown
-          size={16}
-          aria-hidden="true"
-          className={`shrink-0 text-slate-500 transition-transform duration-200 ease-out dark:text-slate-400 ${
-            open ? 'rotate-180' : 'rotate-0'
-          }`}
-        />
+        <span className="flex shrink-0 items-center gap-2">
+          {otherPending > 0 && (
+            <>
+              <CountBubble count={otherPending} />
+              <span className="sr-only">{otherPending} pending in other laboratories</span>
+            </>
+          )}
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={`text-slate-500 transition-transform duration-200 ease-out dark:text-slate-400 ${
+              open ? 'rotate-180' : 'rotate-0'
+            }`}
+          />
+        </span>
       </button>
 
       {menu.mounted && (
@@ -147,8 +169,16 @@ const LabPicker: React.FC<LabPickerProps> = ({ value, counts, onChange }) => {
                   </span>
                   {lab}
                 </span>
-                <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-slate-400">
-                  {counts[lab]}
+                <span className="flex items-center gap-2">
+                  {pending[lab] > 0 && (
+                    <>
+                      <CountBubble count={pending[lab]} />
+                      <span className="sr-only">{pending[lab]} pending</span>
+                    </>
+                  )}
+                  <span className="text-xs font-normal tabular-nums text-slate-500 dark:text-slate-400">
+                    {counts[lab]}
+                  </span>
                 </span>
               </button>
             );
@@ -182,6 +212,17 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
       'Physics Laboratory': 0,
     };
     for (const r of reservations) counts[r.lab] += 1;
+    return counts;
+  }, [reservations]);
+
+  // Requests still waiting for an answer, per laboratory
+  const pendingCounts = useMemo(() => {
+    const counts: Record<LabName, number> = {
+      'Biology Laboratory': 0,
+      'Chemistry Laboratory': 0,
+      'Physics Laboratory': 0,
+    };
+    for (const r of reservations) if (r.status === 'Pending') counts[r.lab] += 1;
     return counts;
   }, [reservations]);
 
@@ -233,7 +274,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
 
         <div className="space-y-2">
           <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Laboratory</span>
-          <LabPicker value={selectedLab} counts={labCounts} onChange={setSelectedLab} />
+          <LabPicker value={selectedLab} counts={labCounts} pending={pendingCounts} onChange={setSelectedLab} />
         </div>
 
         <div className="space-y-2">
