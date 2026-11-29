@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, FlaskConical, Calendar, Package } from 'lucide-react';
+import { LoadingBadge, StudentSkeleton } from '../components/LoadingUI';
 import { BorrowTab } from './BorrowTab';
 import { MyRequestsTab } from './MyRequestsTab';
 import { ReserveTab } from './ReserveTab';
@@ -23,6 +24,9 @@ export default function StudentApp() {
   const basket = useBasket();
   const [tab, setTab] = useState<Tab>('borrow');
   const [profile, setProfile] = useState<StudentProfile>(loadProfile);
+
+  // True while the equipment list / requests are still coming in from the database
+  const loading = data.loading;
 
   useEffect(() => {
     document.title = 'Student · Science Laboratories';
@@ -66,9 +70,12 @@ export default function StudentApp() {
         <p className="text-base font-semibold text-slate-900 dark:text-white">Science Laboratories</p>
       </header>
 
-      {/* All three screens stay mounted, so switching tabs never loses what you typed */}
+      {/* All three screens stay mounted, so switching tabs never loses what you typed.
+          While loading they are just hidden, and a skeleton shows in their place. */}
       <main className="px-4 pb-28 pt-5">
-        <section hidden={tab !== 'borrow'} aria-label="Borrow apparatus">
+        {loading && <StudentSkeleton />}
+
+        <section hidden={loading || tab !== 'borrow'} aria-label="Borrow apparatus">
           <BorrowTab
             equipment={data.equipment}
             basket={basket}
@@ -80,7 +87,7 @@ export default function StudentApp() {
           />
         </section>
 
-        <section hidden={tab !== 'reserve'} aria-label="Reserve a laboratory">
+        <section hidden={loading || tab !== 'reserve'} aria-label="Reserve a laboratory">
           <ReserveTab
             getBusy={data.getBusy}
             basketItems={basketItems}
@@ -92,7 +99,7 @@ export default function StudentApp() {
           />
         </section>
 
-        <section hidden={tab !== 'requests'} aria-label="My requests">
+        <section hidden={loading || tab !== 'requests'} aria-label="My requests">
           <MyRequestsTab
             requests={data.requests}
             onBorrow={() => switchTab('borrow')}
@@ -100,6 +107,9 @@ export default function StudentApp() {
           />
         </section>
       </main>
+
+      {/* Sits above the bottom nav bar */}
+      <LoadingBadge show={loading} label="Loading…" bottomClass="bottom-20" />
 
       <nav
         aria-label="Student pages"

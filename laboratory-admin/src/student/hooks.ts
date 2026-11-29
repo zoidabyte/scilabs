@@ -19,11 +19,16 @@ type BusyTree = Record<string, Record<string, Record<string, Interval>>>;
  *   - `getBusy`    -> /busy (times only, never names)
  *   - `submit`     -> writes /requests/{id} (and /busy for lab bookings) in one atomic update
  *   - `requests`   -> this phone's own requests, with live status from /requests/{id}/status
+ *   - `loading`    -> true until the first answer from /equipment and /busy has arrived
  */
 export function useStudentData() {
   const [requests, setRequests] = useState<StudentRequest[]>(loadRequests);
   const [equipment, setEquipment] = useState<EquipmentItem[]>(initialEquipment);
   const [busyTree, setBusyTree] = useState<BusyTree>({});
+
+  // Each flips to true once the database has answered (or failed), so the skeleton never hangs forever
+  const [equipmentReady, setEquipmentReady] = useState(false);
+  const [busyReady, setBusyReady] = useState(false);
 
   // Keep a copy on this phone so the list shows instantly and works offline
   useEffect(() => {
@@ -43,8 +48,12 @@ export function useStudentData() {
                 .map(([id, item]) => ({ ...item, id }) as EquipmentItem)
             : [];
           setEquipment(list.length > 0 ? list : initialEquipment);
+          setEquipmentReady(true);
         },
-        (error) => console.error('Could not read equipment:', error)
+        (error) => {
+          console.error('Could not read equipment:', error);
+          setEquipmentReady(true);
+        }
       ),
     []
   );
@@ -54,8 +63,14 @@ export function useStudentData() {
     () =>
       onValue(
         ref(db, 'busy'),
-        (snap) => setBusyTree((snap.val() ?? {}) as BusyTree),
-        (error) => console.error('Could not read busy times:', error)
+        (snap) => {
+          setBusyTree((snap.val() ?? {}) as BusyTree);
+          setBusyReady(true);
+        },
+        (error) => {
+          console.error('Could not read busy times:', error);
+          setBusyReady(true);
+        }
       ),
     []
   );
@@ -110,7 +125,9 @@ export function useStudentData() {
     });
   }, []);
 
-  return { equipment, getBusy, requests, submit };
+  const loading = !(equipmentReady && busyReady);
+
+  return { equipment, getBusy, requests, submit, loading };
 }
 
 /** The "apparatus I want" list shared by the Borrow and Reserve screens. */

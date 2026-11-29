@@ -8,6 +8,7 @@ import { Settings } from './components/pages/Settings';
 import { Sidebar } from './components/Sidebar';
 import { AuthGate, SetupNotice } from './components/AuthGate';
 import { SeedPrompt } from './components/SeedPrompt';
+import { LoadingBadge, PageSkeleton } from './components/LoadingUI';
 import { isPermissionDenied } from './lib/errors';
 import { firebaseReady, missingFirebaseEnv } from './lib/firebase.ts';
 import { signOutUser } from './hooks/useAdminSession';
@@ -94,13 +95,8 @@ function AdminApp({ user }: { user: User }) {
       );
     }
 
-    if (loading) {
-      return (
-        <p role="status" className="py-20 text-center text-sm text-slate-600 dark:text-slate-400">
-          Loading the lab data…
-        </p>
-      );
-    }
+    // Skeleton that matches the page you're on, while the spinner badge shows bottom-right
+    if (loading) return <PageSkeleton page={activePage} />;
 
     if (equipment.length === 0) return <SeedPrompt />;
 
@@ -182,6 +178,9 @@ function AdminApp({ user }: { user: User }) {
           </div>
         </div>
       </main>
+
+      {/* Bottom-right spinner while the lab data loads (not on Settings, which never waits for it) */}
+      <LoadingBadge show={loading && !error && activePage !== 'settings'} label="Syncing lab data…" />
     </div>
   );
 }
