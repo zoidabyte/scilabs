@@ -15,16 +15,18 @@ const historyStatus: Record<RequestStatus, HistoryRecord['status']> = {
   Rejected: 'Already Done',
 };
 
-/** A student's lab request, shaped like the admin's Reservation. */
+/** A student's lab request, shaped like the admin's Reservation (with all the extra details). */
 const toLabReservation = (request: LabRequest): Reservation => {
-  const base = toReservation({ ...request, items: request.items ?? [] });
-  const notes = [
-    request.researchCodename ? `Research: ${request.researchCodename}` : '',
-    request.additionalStudents && request.additionalStudents.length > 0
-      ? `With: ${request.additionalStudents.map((s) => `${s.name} (${s.grade} - ${s.section})`).join(', ')}`
-      : '',
-  ].filter(Boolean);
-  return { ...base, status: request.status, purpose: [base.purpose, ...notes].join(' · ') };
+  const items = request.items ?? [];
+  const base = toReservation({ ...request, items });
+  return {
+    ...base,
+    status: request.status,
+    createdAt: request.createdAt,
+    researchCodename: request.researchCodename,
+    additionalStudents: Array.isArray(request.additionalStudents) ? request.additionalStudents : undefined,
+    items: items.map(({ name, qty }) => ({ name, qty })),
+  };
 };
 
 /** A student's borrow request, shaped like an Activity Logs row. */

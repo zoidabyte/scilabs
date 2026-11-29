@@ -32,6 +32,11 @@ export interface Reservation {
   purpose: string;
   requestedApparatus: string;
   status: ReservationStatus;
+  /** The fields below are filled in for requests sent from the student page. */
+  createdAt?: string;
+  researchCodename?: string;
+  additionalStudents?: Array<{ name: string; grade: string; section: string }>;
+  items?: Array<{ name: string; qty: number }>;
 }
 
 export interface HistoryRecord {

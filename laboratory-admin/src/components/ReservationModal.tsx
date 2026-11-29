@@ -15,6 +15,33 @@ interface ReservationModalProps {
 
 const EXIT_MS = 300;
 
+const sentFmt = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+const rowClass = 'bg-white/60 dark:bg-slate-900/60 px-4 py-3 rounded-xl';
+const labelClass = 'text-slate-400 text-xs font-semibold';
+
+/** One label + value line, for short values. */
+const InfoRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className={`flex justify-between items-center gap-4 ${rowClass}`}>
+    <span className={labelClass}>{label}</span>
+    <span className="font-semibold text-slate-700 dark:text-slate-300 text-right break-words min-w-0">{children}</span>
+  </div>
+);
+
+/** Label on top, content below, for longer values and lists. */
+const InfoBlock: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className={`space-y-1.5 ${rowClass}`}>
+    <span className={`block ${labelClass}`}>{label}</span>
+    <div className="text-sm font-semibold text-slate-700 dark:text-slate-300 break-words">{children}</div>
+  </div>
+);
+
 export const ReservationModal: React.FC<ReservationModalProps> = ({
   item,
   type,
@@ -52,6 +79,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
 
   const equipment = type === 'equipment' ? (displayed as EquipmentItem) : null;
   const reservation = type === 'reservation' ? (displayed as Reservation) : null;
+
+  const sentAt = reservation?.createdAt ? new Date(reservation.createdAt) : null;
+  const hasSentAt = sentAt !== null && !Number.isNaN(sentAt.getTime());
 
   return createPortal(
     <div
@@ -148,38 +178,64 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         {reservation && (
           <div className="relative space-y-6">
             <div className="space-y-1 bg-slate-50/50 dark:bg-slate-800/30 p-2 rounded-2xl border border-slate-200/50 dark:border-slate-800/50">
-              <div className="flex justify-between items-center gap-4 bg-white/60 dark:bg-slate-900/60 px-4 py-3 rounded-xl">
-                <span className="text-slate-400 text-xs font-semibold">Status</span>
+              <div className={`flex justify-between items-center gap-4 ${rowClass}`}>
+                <span className={labelClass}>Status</span>
                 <StatusBadge status={reservation.status} />
               </div>
-              <div className="flex justify-between items-center gap-4 bg-white/60 dark:bg-slate-900/60 px-4 py-3 rounded-xl">
-                <span className="text-slate-400 text-xs font-semibold">Student</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 text-right">{reservation.studentName}</span>
-              </div>
-              <div className="flex justify-between items-center gap-4 bg-white/60 dark:bg-slate-900/60 px-4 py-3 rounded-xl">
-                <span className="text-slate-400 text-xs font-semibold">Grade & Section</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 text-right">
-                  {reservation.grade} - {reservation.section}
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-4 bg-white/60 dark:bg-slate-900/60 px-4 py-3 rounded-xl">
-                <span className="text-slate-400 text-xs font-semibold">Laboratory</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 text-right">{reservation.lab}</span>
-              </div>
-              <div className="flex justify-between items-center gap-4 bg-white/60 dark:bg-slate-900/60 px-4 py-3 rounded-xl">
-                <span className="text-slate-400 text-xs font-semibold">Schedule</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-300 text-right">
-                  {reservation.date} ({reservation.timeSlot})
-                </span>
-              </div>
-              <div className="flex justify-between items-center gap-4 bg-indigo-50/50 dark:bg-indigo-500/10 px-4 py-3 rounded-xl border border-indigo-100 dark:border-indigo-500/20">
-                <span className="text-indigo-500 dark:text-indigo-400 text-xs font-bold uppercase tracking-wider">
+
+              <InfoRow label="Student">
+                <span className="font-bold text-slate-800 dark:text-slate-200">{reservation.studentName}</span>
+              </InfoRow>
+              <InfoRow label="Grade & Section">
+                {reservation.grade} - {reservation.section}
+              </InfoRow>
+              <InfoRow label="Laboratory">{reservation.lab}</InfoRow>
+              <InfoRow label="Schedule">
+                {reservation.date} ({reservation.timeSlot})
+              </InfoRow>
+
+              {reservation.purpose && <InfoBlock label="Purpose">{reservation.purpose}</InfoBlock>}
+
+              {reservation.researchCodename && (
+                <InfoRow label="Research">{reservation.researchCodename}</InfoRow>
+              )}
+
+              {reservation.additionalStudents && reservation.additionalStudents.length > 0 && (
+                <InfoBlock label={`Other students (${reservation.additionalStudents.length})`}>
+                  <ul className="space-y-1">
+                    {reservation.additionalStudents.map((s, i) => (
+                      <li key={`${s.name}-${i}`} className="flex justify-between gap-3">
+                        <span className="min-w-0">{s.name}</span>
+                        <span className="shrink-0 font-medium text-slate-500 dark:text-slate-400">
+                          {s.grade} - {s.section}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </InfoBlock>
+              )}
+
+              <div className="space-y-1.5 bg-indigo-50/50 dark:bg-indigo-500/10 px-4 py-3 rounded-xl border border-indigo-100 dark:border-indigo-500/20">
+                <span className="block text-indigo-500 dark:text-indigo-400 text-xs font-bold uppercase tracking-wider">
                   Requested Items
                 </span>
-                <span className="font-bold text-indigo-700 dark:text-indigo-300 text-right">
-                  {reservation.requestedApparatus}
-                </span>
+                {reservation.items && reservation.items.length > 0 ? (
+                  <ul className="space-y-1 text-sm font-bold text-indigo-700 dark:text-indigo-300">
+                    {reservation.items.map((it, i) => (
+                      <li key={`${it.name}-${i}`} className="flex justify-between gap-3">
+                        <span className="min-w-0 break-words">{it.name}</span>
+                        <span className="shrink-0 tabular-nums">× {it.qty}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm font-bold text-indigo-700 dark:text-indigo-300 break-words">
+                    {reservation.requestedApparatus}
+                  </p>
+                )}
               </div>
+
+              {hasSentAt && sentAt && <InfoRow label="Sent">{sentFmt.format(sentAt)}</InfoRow>}
             </div>
 
             <div className="flex gap-3 pt-2">

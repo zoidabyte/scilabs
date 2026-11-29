@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, Check, X } from 'lucide-react';
 import { ReservationModal } from '../ReservationModal';
 import { ScheduleCalendar } from '../ScheduleCalendar';
 import { usePresence } from '../../hooks/usePresence';
@@ -21,6 +22,9 @@ interface LabScheduleProps {
 const labs: LabName[] = ['Biology Laboratory', 'Chemistry Laboratory', 'Physics Laboratory'];
 const statusOptions: ScheduleStatusFilter[] = ['All', 'Approved', 'Pending', 'Rejected'];
 
+/** How many requests the card on the page shows before "View all". */
+const PREVIEW_COUNT = 4;
+
 // Needs-action first, then by date and time
 const statusRank: Record<ReservationStatus, number> = { Pending: 0, Approved: 1, Rejected: 2 };
 
@@ -37,6 +41,16 @@ const timeLabel = (res: Reservation) => {
   return range ? `${formatClock(range.start)} – ${formatClock(range.end)}` : res.timeSlot;
 };
 
+const shortLab = (lab: LabName) => lab.replace(' Laboratory', '');
+
+const sortRequests = (list: Reservation[]) =>
+  [...list].sort(
+    (a, b) =>
+      statusRank[a.status] - statusRank[b.status] ||
+      a.date.localeCompare(b.date) ||
+      startMinutes(a) - startMinutes(b)
+  );
+
 /** Small red number bubble, like a notification count. Hidden from screen readers (the text next to it says it). */
 const CountBubble: React.FC<{ count: number }> = ({ count }) => (
   <span
@@ -46,6 +60,183 @@ const CountBubble: React.FC<{ count: number }> = ({ count }) => (
     {count > 99 ? '99+' : count}
   </span>
 );
+
+/* ---------- One request in a list ---------- */
+
+interface RequestRowProps {
+  res: Reservation;
+  todayKey: string;
+  onOpen: (res: Reservation) => void;
+}
+
+const RequestRow: React.FC<RequestRowProps> = ({ res, todayKey, onOpen }) => (
+  <li>
+    <button
+      type="button"
+      onClick={() => onOpen(res)}
+      aria-label={`${res.studentName}, ${shortLab(res.lab)}, ${res.purpose}, ${relativeDayLabel(res.date, todayKey)} ${timeLabel(res)}, ${res.status}. Open request`}
+      className="flex min-h-16 w-full flex-col gap-0.5 px-5 py-3 text-left outline-none transition-colors duration-150 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 dark:hover:bg-slate-800/50 dark:focus-visible:bg-slate-800/50"
+    >
+      <span className="flex items-center justify-between gap-3">
+        <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{res.studentName}</span>
+        <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${statusText[res.status]}`}>
+          <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+          {res.status}
+        </span>
+      </span>
+      <span className="line-clamp-1 text-sm text-slate-700 dark:text-slate-300">{res.purpose}</span>
+      <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
+        {shortLab(res.lab)} · {res.grade} - {res.section} · {relativeDayLabel(res.date, todayKey)} · {timeLabel(res)}
+      </span>
+    </button>
+  </li>
+);
+
+/* ---------- "View all requests" pop-up ---------- */
+
+interface RequestsDialogProps {
+  open: boolean;
+  reservations: Reservation[];
+  todayKey: string;
+  /** True while a request's detail pop-up is open on top, so Escape only closes that one. */
+  detailOpen: boolean;
+  onClose: () => void;
+  onSelect: (res: Reservation) => void;
+}
+
+const RequestsDialog: React.FC<RequestsDialogProps> = ({
+  open,
+  reservations,
+  todayKey,
+  detailOpen,
+  onClose,
+  onSelect,
+}) => {
+  const { mounted, visible } = usePresence(open, 200);
+  const [status, setStatus] = useState<ScheduleStatusFilter>('All');
+  const [labFilter, setLabFilter] = useState<LabName | 'All'>('All');
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !detailOpen) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, detailOpen, onClose]);
+
+  useEffect(() => {
+    if (visible) closeRef.current?.focus();
+  }, [visible]);
+
+  const inLab = useMemo(
+    () => (labFilter === 'All' ? reservations : reservations.filter((r) => r.lab === labFilter)),
+    [reservations, labFilter]
+  );
+
+  const list = useMemo(
+    () => sortRequests(status === 'All' ? inLab : inLab.filter((r) => r.status === status)),
+    [inLab, status]
+  );
+
+  if (!mounted) return null;
+
+  const chip = (active: boolean) =>
+    `h-9 shrink-0 rounded-lg px-3 text-xs font-medium outline-none transition-[color,background-color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.96] ${
+      active
+        ? 'bg-indigo-600 text-white'
+        : 'bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+    }`;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="All requests"
+      className={`fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4 transition-opacity duration-200 ease-out dark:bg-slate-950/70 sm:p-6 ${
+        visible ? 'opacity-100' : 'pointer-events-none opacity-0'
+      }`}
+    >
+      <div className="absolute inset-0" onClick={onClose} />
+
+      <div
+        className={`relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl shadow-indigo-500/10 transition-[opacity,transform] duration-200 ease-out dark:border-slate-700 dark:bg-slate-900 ${
+          visible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-3 scale-95 opacity-0'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+            All requests{' '}
+            <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">{list.length}</span>
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="grid size-11 shrink-0 place-items-center rounded-xl text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Filters */}
+        <div className="space-y-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+          <div role="group" aria-label="Filter by status" className="flex gap-1.5 overflow-x-auto">
+            {statusOptions.map((s) => {
+              const count = s === 'All' ? inLab.length : inLab.filter((r) => r.status === s).length;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={status === s}
+                  onClick={() => setStatus(s)}
+                  className={chip(status === s)}
+                >
+                  {s} <span className="tabular-nums opacity-70">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+          <div role="group" aria-label="Filter by laboratory" className="flex gap-1.5 overflow-x-auto">
+            {(['All', ...labs] as Array<LabName | 'All'>).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={labFilter === l}
+                onClick={() => setLabFilter(l)}
+                className={chip(labFilter === l)}
+              >
+                {l === 'All' ? 'All labs' : shortLab(l)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* The list scrolls inside the pop-up, so the page never gets longer */}
+        {list.length > 0 ? (
+          <ul className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800">
+            {list.map((res) => (
+              <RequestRow key={res.id} res={res} todayKey={todayKey} onOpen={onSelect} />
+            ))}
+          </ul>
+        ) : (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">No requests</p>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Nothing matches these filters.</p>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+};
 
 /* ---------- Laboratory picker (solid pop-up, closes smoothly) ---------- */
 
@@ -194,6 +385,7 @@ const LabPicker: React.FC<LabPickerProps> = ({ value, counts, pending, onChange 
 export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReservations }) => {
   const [selectedLab, setSelectedLab] = useState<LabName>('Biology Laboratory');
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
+  const [allOpen, setAllOpen] = useState(false);
 
   // The calendar opens on the current month with today selected
   const [viewMonth, setViewMonth] = useState(() => startOfMonth(new Date()));
@@ -226,38 +418,34 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
     return counts;
   }, [reservations]);
 
+  const totalPending = labs.reduce((sum, lab) => sum + pendingCounts[lab], 0);
+
   const labReservations = useMemo(
     () => reservations.filter((r) => r.lab === selectedLab),
     [reservations, selectedLab]
   );
 
-  // Requests list: everything people asked for in this lab (respecting the status filter)
-  const requestList = useMemo(() => {
-    const filtered =
-      statusFilter === 'All' ? labReservations : labReservations.filter((r) => r.status === statusFilter);
-    return [...filtered].sort(
-      (a, b) =>
-        statusRank[a.status] - statusRank[b.status] ||
-        a.date.localeCompare(b.date) ||
-        startMinutes(a) - startMinutes(b)
-    );
-  }, [labReservations, statusFilter]);
+  // Requests card: requests from every laboratory (respecting the status filter), a few at a time
+  const requestList = useMemo(
+    () => sortRequests(statusFilter === 'All' ? reservations : reservations.filter((r) => r.status === statusFilter)),
+    [reservations, statusFilter]
+  );
+  const preview = requestList.slice(0, PREVIEW_COUNT);
 
-  // Calendar: what's actually scheduled. Rejected requests are only drawn if you filter for them.
+  // Calendar: what's actually scheduled in the chosen lab. Rejected requests are only drawn if you filter for them.
   const calendarReservations = useMemo(
     () =>
       labReservations.filter((r) => (statusFilter === 'All' ? r.status !== 'Rejected' : r.status === statusFilter)),
     [labReservations, statusFilter]
   );
 
-  const pendingCount = labReservations.filter((r) => r.status === 'Pending').length;
-
   const handleUpdateStatus = (id: string, newStatus: 'Approved' | 'Rejected') => {
     setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
   };
 
-  // Opening a request from the list also jumps the calendar to its day
+  // Opening a request also switches to its lab and jumps the calendar to its day
   const openFromList = (res: Reservation) => {
+    setSelectedLab(res.lab);
     setSelectedResId(res.id);
     setViewMonth(startOfMonth(fromDateKey(res.date)));
     setSelectedDay(res.date);
@@ -320,7 +508,7 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
         />
       </div>
 
-      {/* Requests under the controls */}
+      {/* Requests under the controls: every laboratory, a few at a time */}
       <section
         aria-label="Reservation requests"
         className="surface-frame relative z-10 overflow-hidden xl:col-start-1 xl:row-start-2 xl:self-start"
@@ -329,48 +517,40 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Requests <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">{requestList.length}</span>
           </h2>
-          {pendingCount > 0 && (
+          {totalPending > 0 && (
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-              {pendingCount} pending
+              {totalPending} pending
             </span>
           )}
         </div>
 
-        {requestList.length > 0 ? (
-          <ul className="max-h-[28rem] divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800">
-            {requestList.map((res) => (
-              <li key={res.id}>
+        {preview.length > 0 ? (
+          <>
+            <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+              {preview.map((res) => (
+                <RequestRow key={res.id} res={res} todayKey={todayKey} onOpen={openFromList} />
+              ))}
+            </ul>
+            {requestList.length > PREVIEW_COUNT && (
+              <div className="border-t border-slate-200 p-3 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => openFromList(res)}
-                  aria-label={`${res.studentName}, ${res.purpose}, ${relativeDayLabel(res.date, todayKey)} ${timeLabel(res)}, ${res.status}. Open request`}
-                  className="flex min-h-16 w-full flex-col gap-0.5 px-5 py-3 text-left outline-none transition-colors duration-150 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 dark:hover:bg-slate-800/50 dark:focus-visible:bg-slate-800/50"
+                  onClick={() => setAllOpen(true)}
+                  className="h-11 w-full rounded-lg text-sm font-medium text-indigo-700 outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.98] dark:text-indigo-300 dark:hover:bg-indigo-500/10"
                 >
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                      {res.studentName}
-                    </span>
-                    <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${statusText[res.status]}`}>
-                      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-                      {res.status}
-                    </span>
-                  </span>
-                  <span className="line-clamp-1 text-sm text-slate-700 dark:text-slate-300">{res.purpose}</span>
-                  <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                    {res.grade} - {res.section} · {relativeDayLabel(res.date, todayKey)} · {timeLabel(res)}
-                  </span>
+                  View all {requestList.length} requests
                 </button>
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          </>
         ) : (
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-medium text-slate-900 dark:text-slate-100">No requests</p>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               {statusFilter === 'All'
-                ? `Nobody has requested the ${selectedLab} yet.`
-                : `No ${statusFilter.toLowerCase()} requests for the ${selectedLab}.`}
+                ? 'Nobody has sent a laboratory request yet.'
+                : `No ${statusFilter.toLowerCase()} requests.`}
             </p>
             {statusFilter !== 'All' && (
               <button
@@ -385,7 +565,17 @@ export const LabSchedule: React.FC<LabScheduleProps> = ({ reservations, setReser
         )}
       </section>
 
-      {/* Modal: always rendered so it can animate out */}
+      {/* "View all" pop-up: the full list scrolls inside it */}
+      <RequestsDialog
+        open={allOpen}
+        reservations={reservations}
+        todayKey={todayKey}
+        detailOpen={selectedRes !== null}
+        onClose={() => setAllOpen(false)}
+        onSelect={openFromList}
+      />
+
+      {/* Request details pop-up: always rendered so it can animate out */}
       <ReservationModal
         item={selectedRes}
         type="reservation"
