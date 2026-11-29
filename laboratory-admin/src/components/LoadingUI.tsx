@@ -9,7 +9,7 @@ import type { NavPage } from '../types';
  * Keeps "loading" true for at least `minMs` after the page first opens,
  * so the skeleton doesn't just flash when the data arrives instantly.
  */
-export function useMinimumLoading(loading: boolean, minMs = 1000): boolean {
+export function useMinimumLoading(loading: boolean, minMs = 2000): boolean {
   const [holding, setHolding] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setHolding(false), minMs);
