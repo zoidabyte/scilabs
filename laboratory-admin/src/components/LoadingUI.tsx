@@ -1,7 +1,22 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { GlassCard } from './GlassCard';
 import type { NavPage } from '../types';
+
+/* ---------- Minimum loading time ---------- */
+
+/**
+ * Keeps "loading" true for at least `minMs` after the page first opens,
+ * so the skeleton doesn't just flash when the data arrives instantly.
+ */
+export function useMinimumLoading(loading: boolean, minMs = 1000): boolean {
+  const [holding, setHolding] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setHolding(false), minMs);
+    return () => clearTimeout(timer);
+  }, [minMs]);
+  return loading || holding;
+}
 
 /* ---------- Building blocks ---------- */
 

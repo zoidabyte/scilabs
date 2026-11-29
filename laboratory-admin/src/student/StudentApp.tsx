@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, FlaskConical, Calendar, Package } from 'lucide-react';
-import { LoadingBadge, StudentSkeleton } from '../components/LoadingUI';
-import { BorrowTab } from './BorrowTab';
+import { LoadingBadge, StudentSkeleton, useMinimumLoading } from '../components/LoadingUI';import { BorrowTab } from './BorrowTab';
 import { MyRequestsTab } from './MyRequestsTab';
 import { ReserveTab } from './ReserveTab';
 import { useBasket, useStudentData } from './hooks';
@@ -26,8 +25,8 @@ export default function StudentApp() {
   const [profile, setProfile] = useState<StudentProfile>(loadProfile);
 
   // True while the equipment list / requests are still coming in from the database
-  const loading = data.loading;
-
+  const loading = useMinimumLoading(data.loading);
+  
   useEffect(() => {
     document.title = 'Student · Science Laboratories';
   }, []);

@@ -8,8 +8,7 @@ import { Settings } from './components/pages/Settings';
 import { Sidebar } from './components/Sidebar';
 import { AuthGate, SetupNotice } from './components/AuthGate';
 import { SeedPrompt } from './components/SeedPrompt';
-import { LoadingBadge, PageSkeleton } from './components/LoadingUI';
-import { isPermissionDenied } from './lib/errors';
+import { LoadingBadge, PageSkeleton, useMinimumLoading } from './components/LoadingUI';import { isPermissionDenied } from './lib/errors';
 import { firebaseReady, missingFirebaseEnv } from './lib/firebase.ts';
 import { signOutUser } from './hooks/useAdminSession';
 import { useLabData } from './hooks/useLabData';
@@ -37,7 +36,7 @@ function AdminApp({ user }: { user: User }) {
     writeError,
     clearWriteError,
   } = useLabData();
-
+  const showLoading = useMinimumLoading(loading);
   // Number bubbles in the sidebar: requests waiting for an answer
   const badges: Partial<Record<NavPage, number>> = {
     schedule: reservations.filter((r) => r.status === 'Pending').length,
@@ -96,7 +95,7 @@ function AdminApp({ user }: { user: User }) {
     }
 
     // Skeleton that matches the page you're on, while the spinner badge shows bottom-right
-    if (loading) return <PageSkeleton page={activePage} />;
+    if (showLoading) return <PageSkeleton page={activePage} />;
 
     if (equipment.length === 0) return <SeedPrompt />;
 
@@ -180,8 +179,7 @@ function AdminApp({ user }: { user: User }) {
       </main>
 
       {/* Bottom-right spinner while the lab data loads (not on Settings, which never waits for it) */}
-      <LoadingBadge show={loading && !error && activePage !== 'settings'} label="Syncing lab data…" />
-    </div>
+< LoadingBadge show={showLoading && !error && activePage !== 'settings'} label="Syncing lab data…" />    </div>
   );
 }
 
