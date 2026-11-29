@@ -45,5 +45,5 @@ export interface HistoryRecord {
   studentName: string;
   studentInfo: string;
   requestedItems: string;
-  status: 'Ongoing' | 'Pending' | 'Already Done';
+  status: 'Scheduled' | 'Ongoing' | 'Pending' | 'Already Done';
 }

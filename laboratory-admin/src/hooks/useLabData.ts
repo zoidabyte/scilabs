@@ -35,15 +35,28 @@ const toBorrowRecord = (request: BorrowRequest): HistoryRecord => ({
   status: historyStatus[request.status],
 });
 
-/** A student's lab request, shaped like an Activity Logs row. */
+/**
+ * A student's lab request, shaped like an Activity Logs row.
+ * Approved lab requests are:
+ *  - Scheduled    -> the session hasn't started yet (later today or another day)
+ *  - Ongoing      -> we're inside the session's start/end time right now
+ *  - Already Done -> the session has ended
+ */
 const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number): HistoryRecord => {
   const created = new Date(request.createdAt);
   const items = request.items ?? [];
 
   const sessionOver =
     request.date < todayKey || (request.date === todayKey && request.end <= nowMinutes);
+  const sessionStarted =
+    request.date < todayKey || (request.date === todayKey && request.start <= nowMinutes);
+
   let status: HistoryRecord['status'] = historyStatus[request.status];
-  if (request.status === 'Approved' && sessionOver) status = 'Already Done';
+  if (request.status === 'Approved') {
+    if (sessionOver) status = 'Already Done';
+    else if (sessionStarted) status = 'Ongoing';
+    else status = 'Scheduled';
+  }
 
   const parts = [
     `${request.lab} · ${request.date} · ${formatClock(request.start)} - ${formatClock(request.end)}`,
@@ -76,6 +89,13 @@ export function useLabData() {
 
   // Older Activity Logs records. If this can't be read, Activity Logs still works with the requests.
   const [legacyHistory, setLegacyHistory] = useState<HistoryRecord[]>([]);
+
+  // Ticks every minute so Scheduled -> Ongoing -> Already Done updates by itself while the page is open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(
     () =>
@@ -126,7 +146,6 @@ export function useLabData() {
   const reservations = useMemo(() => labRequests.map(toLabReservation), [labRequests]);
 
   const history = useMemo(() => {
-    const now = new Date();
     const todayKey = toDateKey(now);
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
     return [
@@ -134,7 +153,7 @@ export function useLabData() {
       ...borrowRequests.map(toBorrowRecord),
       ...labRequests.map((r) => toLabRecord(r, todayKey, nowMinutes)),
     ];
-  }, [legacyHistory, borrowRequests, labRequests]);
+  }, [legacyHistory, borrowRequests, labRequests, now]);
 
   /** Approve / reject a student request, and keep the "taken times" list in step. */
   const setRequestStatus = useCallback(

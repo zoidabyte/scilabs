@@ -9,7 +9,7 @@ interface HistoryProps {
 }
 
 type HistoryFilter = HistoryRecord['status'];
-const tabs: HistoryFilter[] = ['Ongoing', 'Pending', 'Already Done'];
+const tabs: HistoryFilter[] = ['Scheduled', 'Ongoing', 'Pending', 'Already Done'];
 
 // "2026-08-07 08:30 AM" -> timestamp, so sorting works across AM/PM
 const toTime = (s: string): number => {
@@ -23,7 +23,7 @@ const toTime = (s: string): number => {
 /** Open on what needs attention: Pending first, otherwise the first tab that has records. */
 const pickStartTab = (history: HistoryRecord[]): HistoryFilter => {
   if (history.some((h) => h.status === 'Pending')) return 'Pending';
-  return tabs.find((tab) => history.some((h) => h.status === tab)) ?? 'Ongoing';
+  return tabs.find((tab) => history.some((h) => h.status === tab)) ?? 'Scheduled';
 };
 
 export const History: React.FC<HistoryProps> = ({ history }) => {
