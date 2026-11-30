@@ -43,7 +43,7 @@ export const EmailField: React.FC<EmailFieldProps> = ({ idPrefix }) => {
       <p id={hintId} className={`text-sm ${invalid ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-400'}`}>
         {invalid
           ? 'That email doesn’t look right. Check it, or clear the box to skip.'
-          : 'We’ll email you when the admin approves or rejects this request.'}
+          : 'We’ll email you when the admin approves or rejects this request. If you don’t see it, please check your Spam folder.'}
       </p>
     </div>
   );

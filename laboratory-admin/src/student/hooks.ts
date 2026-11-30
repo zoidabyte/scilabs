@@ -11,14 +11,17 @@ import type { RequestStatus, StudentRequest } from './types';
 /** Requests now go to Firebase, so the "test mode" notices are hidden. */
 export const SYNC_ENABLED = true;
 
-/** busy/{lab}/{date}/{requestId} = { start, end }. No names, so students can read it safely. */
+/**
+ * busy/{lab}/{date}/{id} = { start, end }. Only the times the admin closed (the id is the closure's id).
+ * No names, so students can read it safely. Lab requests do NOT go in here: several groups can share a lab.
+ */
 type BusyTree = Record<string, Record<string, Record<string, Interval>>>;
 
 /**
  * Everything the student screens read and write lives here:
  *   - `equipment`  -> /equipment (falls back to the mock list while that node is empty)
- *   - `getBusy`    -> /busy (times only, never names)
- *   - `submit`     -> writes /requests/{id} (and /busy for lab bookings) in one atomic update
+ *   - `getBusy`    -> /busy (times the admin closed, never names)
+ *   - `submit`     -> writes /requests/{id}
  *   - `requests`   -> this phone's own requests, with live status from /requests/{id}/status
  *   - `loading`    -> true until the first answer from /equipment and /busy has arrived
  */
@@ -116,7 +119,11 @@ export function useStudentData() {
   }, [idsKey]);
 
   const getBusy = useCallback(
-    (lab: LabName, date: string): Interval[] => Object.values(busyTree[lab]?.[date] ?? {}),
+    (lab: LabName, date: string): Interval[] =>
+      // Older versions also stored every lab request here (ids start with "REQ-"). Those no longer block anyone.
+      Object.entries(busyTree[lab]?.[date] ?? {})
+        .filter(([key]) => !key.startsWith('REQ-'))
+        .map(([, interval]) => interval),
     [busyTree]
   );
 
@@ -127,12 +134,6 @@ export function useStudentData() {
     const updates: Record<string, unknown> = {
       [`requests/${request.id}`]: JSON.parse(JSON.stringify(request)),
     };
-    if (request.kind === 'lab') {
-      updates[`busy/${request.lab}/${request.date}/${request.id}`] = {
-        start: request.start,
-        end: request.end,
-      };
-    }
 
     update(ref(db), updates).then(
       () => {

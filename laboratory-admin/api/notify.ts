@@ -124,38 +124,84 @@ const asHtmlTable = (rows: Array<[string, string]>) =>
 const wrapHtml = (inner: string) =>
   `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;color:#0f172a;line-height:1.5">${inner}</div>`;
 
+const SPAM_NOTE =
+  'If this message was delivered to your Spam folder, please mark it as "Not spam" so that future notices reach your inbox.';
+const SIGN_OFF = 'Science Laboratories';
+const AUTO_NOTE = 'This is an automated notice. Please do not reply to this message.';
+
+const footerHtml = () =>
+  `<p style="margin-top:24px;color:#64748b;font-size:12px">${esc(SPAM_NOTE)}</p>` +
+  `<p style="color:#64748b;font-size:12px">${esc(SIGN_OFF)}<br>${esc(AUTO_NOTE)}</p>`;
+
 function adminEmail(id: string, request: StoredRequest) {
   const rows = detailRows(id, request);
   const name = request.student?.name ?? 'A student';
   const appUrl = process.env.APP_URL;
-  const link = appUrl ? `\n\nOpen the admin app: ${appUrl}` : '';
-  const linkHtml = appUrl ? `<p><a href="${esc(appUrl)}">Open the admin app</a></p>` : '';
-  const intro = `${name} sent a new ${kindName(request)}. It is waiting for your answer.`;
+  const intro = `${name} has submitted a ${kindName(request)} that is waiting for your review. The details are listed below.`;
+  const action = 'Please open the admin panel to approve or reject this request.';
 
-  return {
-    subject: `New ${kindName(request)} from ${name}`,
-    text: `${intro}\n\n${asText(rows)}${link}`,
-    html: wrapHtml(`<p>${esc(intro)}</p>${asHtmlTable(rows)}${linkHtml}`),
-  };
+  const text = [
+    'Good day,',
+    '',
+    intro,
+    '',
+    asText(rows),
+    '',
+    action,
+    ...(appUrl ? [appUrl] : []),
+    '',
+    SPAM_NOTE,
+    '',
+    SIGN_OFF,
+    AUTO_NOTE,
+  ].join('\n');
+
+  const link = appUrl ? ` <a href="${esc(appUrl)}">Open the admin panel</a>` : '';
+  const html = wrapHtml(
+    `<p>Good day,</p><p>${esc(intro)}</p>${asHtmlTable(rows)}<p>${esc(action)}${link}</p>${footerHtml()}`
+  );
+
+  return { subject: `New ${kindName(request)} from ${name}`, text, html };
 }
 
 function studentEmail(id: string, request: StoredRequest) {
   const rows = detailRows(id, request);
   const approved = request.status === 'Approved';
-  const name = request.student?.name ?? 'there';
-  const verdict = approved ? 'approved' : 'not approved';
+  const name = request.student?.name ?? 'Student';
+  const intro = approved
+    ? `Your ${kindName(request)} has been approved. The details are listed below.`
+    : `We regret to inform you that your ${kindName(request)} was not approved. The details are listed below.`;
   const reason = !approved && request.rejectReason ? `Reason: ${request.rejectReason}` : '';
-  const intro = `Hi ${name}, your ${kindName(request)} was ${verdict}.`;
   const closing = approved
-    ? 'Please follow the schedule above.'
-    : 'You can send a new request from the student page if you still need it.';
+    ? 'Please keep the reference number for your records.'
+    : 'You are welcome to submit a new request through the student page if you still need the laboratory or apparatus.';
+
+  const text = [
+    `Good day, ${name},`,
+    '',
+    intro,
+    ...(reason ? ['', reason] : []),
+    '',
+    asText(rows),
+    '',
+    closing,
+    '',
+    SPAM_NOTE,
+    '',
+    SIGN_OFF,
+    AUTO_NOTE,
+  ].join('\n');
+
+  const html = wrapHtml(
+    `<p>Good day, ${esc(name)},</p><p>${esc(intro)}</p>${
+      reason ? `<p><strong>${esc(reason)}</strong></p>` : ''
+    }${asHtmlTable(rows)}<p>${esc(closing)}</p>${footerHtml()}`
+  );
 
   return {
-    subject: `Your ${kindName(request)} was ${verdict}`,
-    text: [intro, ...(reason ? [reason] : []), '', asText(rows), '', closing].join('\n'),
-    html: wrapHtml(
-      `<p>${esc(intro)}</p>${reason ? `<p><strong>${esc(reason)}</strong></p>` : ''}${asHtmlTable(rows)}<p>${esc(closing)}</p>`
-    ),
+    subject: approved ? `Your ${kindName(request)} has been approved` : `Your ${kindName(request)} was not approved`,
+    text,
+    html,
   };
 }
 

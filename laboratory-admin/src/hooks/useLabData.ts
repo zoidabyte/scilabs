@@ -294,7 +294,7 @@ export function useLabData() {
   /* ---------- Approve / reject ---------- */
 
   /**
-   * Approve / reject a student request, and keep the "taken times" list in step.
+   * Approve / reject a student request. Several requests can share the same lab and time; the admin decides each one.
    * Borrow requests also move stock: approving takes the items out, rejecting an approved one puts them back.
    * A rejection can carry a short reason that the student sees.
    * Once saved, the student is emailed (if they gave an email).
@@ -312,10 +312,8 @@ export function useLabData() {
         // null removes an old reason when the request is approved
         [`requests/${id}/rejectReason`]: status === 'Rejected' && trimmed ? trimmed.slice(0, 200) : null,
       };
-      if (lab) {
-        updates[`busy/${lab.lab}/${lab.date}/${id}`] =
-          status === 'Rejected' ? null : { start: lab.start, end: lab.end };
-      }
+      // Lab requests no longer block the time (several groups can share a lab), so clear any old "taken" entry
+      if (lab) updates[`busy/${lab.lab}/${lab.date}/${id}`] = null;
 
       // Borrowed apparatus: stock moves only when the request starts or stops holding items
       let stock: { undo: () => Promise<void> } | null = null;

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { formatClock, formatDayShort, toDateKey } from '../utils/schedule';
+import { CANCEL_REASON, cancelRequest } from './cancel';
 import { SYNC_ENABLED } from './hooks';
 import type { StudentRequest } from './types';
 import { StatusLabel, TestModeNotice, btnPrimary, btnSecondary, card } from './ui';
@@ -15,6 +16,23 @@ interface MyRequestsTabProps {
 export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow, onReserve }) => {
   const todayKey = toDateKey(new Date());
 
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const confirmCancel = async (id: string) => {
+    setCancellingId(id);
+    setCancelError(null);
+    const ok = await cancelRequest(id);
+    setCancellingId(null);
+    setConfirmId(null);
+    if (!ok) {
+      setCancelError(
+        'That request could not be cancelled. It may have just been answered, so reload the page and check its status.'
+      );
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="space-y-1">
@@ -23,6 +41,12 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
       </div>
 
       {!SYNC_ENABLED && <TestModeNotice />}
+
+      {cancelError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300">
+          {cancelError}
+        </p>
+      )}
 
       {requests.length === 0 ? (
         <section className={`${card} space-y-4 py-8 text-center`}>
@@ -48,6 +72,9 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
             const returnedAt = r.kind === 'borrow' && r.returnedAt ? new Date(r.returnedAt) : null;
             const overdue =
               r.kind === 'borrow' && r.status === 'Approved' && !r.returnedAt && r.neededOn < todayKey;
+            const cancelled = r.status === 'Rejected' && r.rejectReason === CANCEL_REASON;
+            const confirming = confirmId === r.id;
+            const cancelling = cancellingId === r.id;
 
             return (
               <li key={r.id} className={`${card} space-y-3`}>
@@ -62,7 +89,11 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
                         : `Needed ${formatDayShort(r.neededOn)}`}
                     </p>
                   </div>
-                  <StatusLabel status={r.status} />
+                  {cancelled ? (
+                    <span className="shrink-0 text-sm font-medium text-slate-600 dark:text-slate-400">Cancelled</span>
+                  ) : (
+                    <StatusLabel status={r.status} />
+                  )}
                 </div>
 
                 {r.items.length > 0 && (
@@ -79,10 +110,14 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
                 <p className="text-sm text-slate-700 dark:text-slate-300">{r.purpose}</p>
 
                 {/* Why it was rejected, if the teacher left a reason */}
-                {r.status === 'Rejected' && r.rejectReason && (
+                {r.status === 'Rejected' && r.rejectReason && !cancelled && (
                   <p role="note" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300">
                     <span className="font-medium">Reason:</span> {r.rejectReason}
                   </p>
+                )}
+
+                {cancelled && (
+                  <p className="text-sm text-slate-600 dark:text-slate-400">You cancelled this request.</p>
                 )}
 
                 {/* Return status for borrowed apparatus */}
@@ -103,6 +138,43 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
                     )}
                   </>
                 )}
+
+                {/* Students can take back a request the admin hasn't answered yet */}
+                {r.status === 'Pending' &&
+                  (confirming ? (
+                    <div role="group" aria-label="Confirm cancelling this request" className="space-y-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Cancel this request?</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmId(null)}
+                          disabled={cancelling}
+                          className={btnSecondary}
+                        >
+                          Keep it
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void confirmCancel(r.id)}
+                          disabled={cancelling}
+                          className={btnPrimary}
+                        >
+                          {cancelling ? 'Cancelling…' : 'Yes, cancel'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmId(r.id);
+                        setCancelError(null);
+                      }}
+                      className="-ml-3 h-11 rounded-lg px-3 text-base font-medium text-red-700 outline-none hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-400 dark:hover:bg-red-500/10"
+                    >
+                      Cancel request
+                    </button>
+                  ))}
 
                 <p className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
                   Reference {r.id} · Sent {sentFmt.format(sent)}

@@ -335,7 +335,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     } else if (date === todayKey && startMin <= nowMinutes) {
       timeError = 'That start time has already passed.';
     } else if (busy.some((b) => startMin < b.end && endMin > b.start)) {
-      timeError = 'This time is already booked or closed. Please check the times above.';
+      timeError = 'The laboratory is closed during this time. Please check the times above.';
     }
   }
   const chosen = startMin !== null && endMin !== null && !timeError ? { start: startMin, end: endMin } : null;
@@ -754,9 +754,14 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
               {lab} is closed on this day. Please pick another day.
             </p>
           )}
+          {lab && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Other students can request the same time. The admin approves each request.
+            </p>
+          )}
           {lab && shownBusy.length > 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Already booked or closed: {shownBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
+              Closed during: {shownBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
             </p>
           )}
           <TimeFields
