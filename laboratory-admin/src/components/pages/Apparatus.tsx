@@ -14,6 +14,10 @@ const PAGE_SIZE = 25;
 const subjects: JHSSubject[] = ['Physics', 'Biology', 'Chemistry'];
 const categoryOrder: EquipmentCategory[] = ['Equipment', 'Tools', 'Accessories', 'Services'];
 
+/** An item counts as low on stock when this many (or fewer) are left. Change this number to suit the school. */
+const LOW_STOCK_LIMIT = 2;
+const isLowStock = (item: EquipmentItem) => item.total > 0 && item.available <= LOW_STOCK_LIMIT;
+
 type CategoryFilter = 'All' | EquipmentCategory;
 type SortKey = 'name' | 'category' | 'stock';
 type SortDir = 'asc' | 'desc';
@@ -70,30 +74,32 @@ interface CategoryChipProps {
   count: number;
   active: boolean;
   onClick: () => void;
+  /** Amber styling, used for the low-stock filter. */
+  warn?: boolean;
 }
 
 // Visible height is 36px; the ::after pad stretches the tap area to 44px without changing the look.
-const CategoryChip: React.FC<CategoryChipProps> = ({ label, count, active, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={active}
-    className={`relative inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none transition-[color,background-color,border-color,transform] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.96] ${
-      active
-        ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300'
-        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-    }`}
-  >
-    {label}
-    <span
-      className={`text-xs font-normal tabular-nums ${
-        active ? 'text-indigo-700/80 dark:text-indigo-300/80' : 'text-slate-500 dark:text-slate-400'
+const CategoryChip: React.FC<CategoryChipProps> = ({ label, count, active, onClick, warn = false }) => {
+  const activeClass = warn
+    ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-300'
+    : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300';
+  const idleClass = warn
+    ? 'border-amber-200 bg-white text-amber-800 hover:bg-amber-50 dark:border-amber-400/30 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-slate-800'
+    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`relative inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium outline-none transition-[color,background-color,border-color,transform] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-[0.96] ${
+        active ? activeClass : idleClass
       }`}
     >
-      {count}
-    </span>
-  </button>
-);
+      {label}
+      <span className="text-xs font-normal tabular-nums opacity-80">{count}</span>
+    </button>
+  );
+};
 
 interface SortHeaderProps {
   label: string;
@@ -149,6 +155,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   const [selectedLevel, setSelectedLevel] = useState<EducationLevel>('JHS');
   const [selectedJhsSubject, setSelectedJhsSubject] = useState<JHSSubject>('Physics');
   const [category, setCategory] = useState<CategoryFilter>('All');
+  const [lowOnly, setLowOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sort, setSort] = useState<SortState>({ key: 'name', dir: 'asc' });
   const [page, setPage] = useState(1);
@@ -222,6 +229,10 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   // If the chosen category doesn't exist in this group, quietly fall back to All
   const activeCategory: CategoryFilter = category !== 'All' && !categoryCounts[category] ? 'All' : category;
 
+  // Items running low in this group, and whether the "Low stock" filter should apply right now
+  const lowCount = useMemo(() => scopeItems.filter(isLowStock).length, [scopeItems]);
+  const activeLowOnly = lowOnly && lowCount > 0;
+
   const counts = useMemo(() => {
     const bySubject: Record<JHSSubject, number> = { Physics: 0, Biology: 0, Chemistry: 0 };
     let shs = 0;
@@ -237,17 +248,18 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
     return scopeItems
       .filter((item) => {
         if (activeCategory !== 'All' && item.category !== activeCategory) return false;
+        if (activeLowOnly && !isLowStock(item)) return false;
         if (tokens.length === 0) return true;
         const haystack = normalize(`${item.name} ${item.id}`);
         return tokens.every((t) => haystack.includes(t));
       })
       .sort((a, b) => compareItems(a, b, sort));
-  }, [scopeItems, activeCategory, searchQuery, sort]);
+  }, [scopeItems, activeCategory, activeLowOnly, searchQuery, sort]);
 
   // Back to page 1 whenever the result set changes
   useEffect(() => {
     setPage(1);
-  }, [selectedLevel, selectedJhsSubject, activeCategory, searchQuery, sort]);
+  }, [selectedLevel, selectedJhsSubject, activeCategory, activeLowOnly, searchQuery, sort]);
 
   const totalItems = visibleItems.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -258,7 +270,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   const rangeEnd = startIndex + pageItems.length;
 
   // Remount only when group, category, page or sort changes (not on every keystroke) so the fade replays calmly
-  const listKey = `${selectedLevel}-${selectedJhsSubject}-${activeCategory}-${currentPage}-${sort.key}-${sort.dir}`;
+  const listKey = `${selectedLevel}-${selectedJhsSubject}-${activeCategory}-${activeLowOnly}-${currentPage}-${sort.key}-${sort.dir}`;
 
   const handleSort = (key: SortKey) =>
     setSort((prev) =>
@@ -470,6 +482,15 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
             onClick={() => setCategory(c)}
           />
         ))}
+        {lowCount > 0 && (
+          <CategoryChip
+            label={`Low stock (${LOW_STOCK_LIMIT} or fewer)`}
+            count={lowCount}
+            active={activeLowOnly}
+            warn
+            onClick={() => setLowOnly((on) => !on)}
+          />
+        )}
       </div>
 
       {/* List frame */}

@@ -11,6 +11,8 @@ import {
   validateNeededOn,
   type DetailsInput,
 } from './logic';
+import { PolicyAgreement, POLICY_CHECKBOX_ID } from './PolicyAgreement';
+import { policyAcceptance } from './policy';
 import type { BorrowRequest, RequestedItem, StudentProfile } from './types';
 import {
   DetailsFields,
@@ -59,6 +61,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
   const [query, setQuery] = useState('');
   const [purpose, setPurpose] = useState('');
   const [neededOn, setNeededOn] = useState(todayKey);
+  const [agreed, setAgreed] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<BorrowRequest | null>(null);
 
@@ -117,6 +120,10 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
       document.getElementById('borrow-needed-on')?.focus();
       return;
     }
+    if (!agreed) {
+      document.getElementById(POLICY_CHECKBOX_ID)?.focus();
+      return;
+    }
     if (basketItems.length === 0) return;
 
     const student: StudentProfile = {
@@ -133,6 +140,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
       purpose: purpose.trim(),
       items: basketItems,
       neededOn,
+      policyAccepted: policyAcceptance(),
     };
     onSubmit(request, student);
     setSubmitted(request);
@@ -142,6 +150,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
   const startAnother = () => {
     setSubmitted(null);
     setPurpose('');
+    setAgreed(false);
     setAttempted(false);
     setView('browse');
   };
@@ -264,6 +273,8 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
                 onChange={handleDetailsChange}
               />
             </section>
+
+            <PolicyAgreement checked={agreed} onChange={setAgreed} error={attempted && !agreed} />
 
             <button type="submit" className={btnPrimary}>
               Send request
