@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { formatClock, formatDayShort, toDateKey } from '../utils/schedule';
 import { CANCEL_REASON, cancelRequest } from './cancel';
+import { EditRequest } from './EditRequest';
 import { SYNC_ENABLED } from './hooks';
 import type { StudentRequest } from './types';
 import { StatusLabel, TestModeNotice, btnPrimary, btnSecondary, card } from './ui';
@@ -16,6 +17,7 @@ interface MyRequestsTabProps {
 export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow, onReserve }) => {
   const todayKey = toDateKey(new Date());
 
+  const [editId, setEditId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -141,7 +143,9 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
 
                 {/* Students can take back a request the admin hasn't answered yet */}
                 {r.status === 'Pending' &&
-                  (confirming ? (
+                  (editId === r.id ? (
+                    <EditRequest request={r} onClose={() => setEditId(null)} />
+                  ) : confirming ? (
                     <div role="group" aria-label="Confirm cancelling this request" className="space-y-2 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50">
                       <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Cancel this request?</p>
                       <div className="grid grid-cols-2 gap-2">
@@ -164,16 +168,28 @@ export const MyRequestsTab: React.FC<MyRequestsTabProps> = ({ requests, onBorrow
                       </div>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmId(r.id);
-                        setCancelError(null);
-                      }}
-                      className="-ml-3 h-11 rounded-lg px-3 text-base font-medium text-red-700 outline-none hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-400 dark:hover:bg-red-500/10"
-                    >
-                      Cancel request
-                    </button>
+                    <div className="-ml-3 flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditId(r.id);
+                          setCancelError(null);
+                        }}
+                        className="h-11 rounded-lg px-3 text-base font-medium text-indigo-700 outline-none hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmId(r.id);
+                          setCancelError(null);
+                        }}
+                        className="h-11 rounded-lg px-3 text-base font-medium text-red-700 outline-none hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-400 dark:hover:bg-red-500/10"
+                      >
+                        Cancel request
+                      </button>
+                    </div>
                   ))}
 
                 <p className="text-xs tabular-nums text-slate-600 dark:text-slate-400">

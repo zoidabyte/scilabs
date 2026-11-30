@@ -6,7 +6,7 @@ import { db } from './firebase';
 import { MAX_BASKET_ITEMS, type Interval } from './logic';
 import { notifySubmitted } from './notify';
 import { loadRequests, saveRequests } from './storage';
-import type { RequestStatus, StudentRequest } from './types';
+import type { StudentRequest } from './types';
 
 /** Requests now go to Firebase, so the "test mode" notices are hidden. */
 export const SYNC_ENABLED = true;
@@ -16,6 +16,28 @@ export const SYNC_ENABLED = true;
  * No names, so students can read it safely. Lab requests do NOT go in here: several groups can share a lab.
  */
 type BusyTree = Record<string, Record<string, Record<string, Interval>>>;
+
+/** Copies what can change after sending (answers, return time, and the student's own edits) from the database. */
+function applyLive(current: StudentRequest, live: Record<string, unknown>): StudentRequest {
+  const keys =
+    current.kind === 'borrow'
+      ? ['status', 'rejectReason', 'returnedAt', 'purpose', 'neededOn']
+      : ['status', 'rejectReason', 'purpose', 'date', 'start', 'end'];
+  const next = { ...current } as Record<string, unknown>;
+  let changed = false;
+  for (const key of keys) {
+    if (live[key] !== undefined) {
+      if (live[key] !== next[key]) {
+        next[key] = live[key];
+        changed = true;
+      }
+    } else if ((key === 'rejectReason' || key === 'returnedAt') && next[key] !== undefined) {
+      delete next[key];
+      changed = true;
+    }
+  }
+  return changed ? (next as unknown as StudentRequest) : current;
+}
 
 /**
  * Everything the student screens read and write lives here:
@@ -89,27 +111,13 @@ export function useStudentData() {
         onValue(
           ref(db, `requests/${id}`),
           (snap) => {
-            const value = snap.val() as {
-              status?: RequestStatus;
-              rejectReason?: string;
-              returnedAt?: string;
-            } | null;
-            if (!value?.status) return;
-            const { status, rejectReason, returnedAt } = value;
+            const live = snap.val() as Record<string, unknown> | null;
+            if (!live || typeof live.status !== 'string') return;
             setRequests((prev) => {
               const current = prev.find((r) => r.id === id);
               if (!current) return prev;
-              const unchanged =
-                current.status === status &&
-                current.rejectReason === rejectReason &&
-                (current.kind !== 'borrow' || current.returnedAt === returnedAt);
-              if (unchanged) return prev;
-              return prev.map((r) => {
-                if (r.id !== id) return r;
-                return r.kind === 'borrow'
-                  ? { ...r, status, rejectReason, returnedAt }
-                  : { ...r, status, rejectReason };
-              });
+              const next = applyLive(current, live);
+              return next === current ? prev : prev.map((r) => (r.id === id ? next : r));
             });
           },
           (error) => console.error('Could not read request status:', error)

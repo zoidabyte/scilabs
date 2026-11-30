@@ -1,5 +1,6 @@
 import { ref, update } from 'firebase/database';
 import { db } from './firebase';
+import { notifyStudentUpdate } from './notify';
 
 /** Saved as the reject reason, so the admin app and the database rules can tell a cancellation from a rejection. */
 export const CANCEL_REASON = 'Cancelled by student';
@@ -14,6 +15,7 @@ export async function cancelRequest(id: string): Promise<boolean> {
       [`requests/${id}/status`]: 'Rejected',
       [`requests/${id}/rejectReason`]: CANCEL_REASON,
     });
+    void notifyStudentUpdate(id, 'cancelled');
     return true;
   } catch (error) {
     console.error('Could not cancel the request:', error);

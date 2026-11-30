@@ -37,6 +37,7 @@ interface StoredRequest {
   additionalStudents?: Array<{ name?: string; grade?: string; section?: string }>;
 }
 
+const CANCEL_REASON = 'Cancelled by student';
 const REQUEST_ID = /^[A-Za-z0-9_-]{4,64}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -205,6 +206,43 @@ function studentEmail(id: string, request: StoredRequest) {
   };
 }
 
+function updateEmail(id: string, request: StoredRequest, action: 'cancelled' | 'edited') {
+  const rows = detailRows(id, request);
+  const name = request.student?.name ?? 'A student';
+  const appUrl = process.env.APP_URL;
+  const intro =
+    action === 'cancelled'
+      ? `${name} has cancelled a ${kindName(request)}. No action is needed.`
+      : `${name} has changed a ${kindName(request)} that is still waiting for your review. The updated details are listed below.`;
+  const closing = action === 'cancelled' ? '' : 'Please review the updated request in the admin panel.';
+
+  const text = [
+    'Good day,',
+    '',
+    intro,
+    '',
+    asText(rows),
+    ...(closing ? ['', closing] : []),
+    ...(closing && appUrl ? [appUrl] : []),
+    '',
+    SPAM_NOTE,
+    '',
+    SIGN_OFF,
+    AUTO_NOTE,
+  ].join('\n');
+
+  const link = closing && appUrl ? ` <a href="${esc(appUrl)}">Open the admin panel</a>` : '';
+  const html = wrapHtml(
+    `<p>Good day,</p><p>${esc(intro)}</p>${asHtmlTable(rows)}${closing ? `<p>${esc(closing)}${link}</p>` : ''}${footerHtml()}`
+  );
+
+  return {
+    subject: action === 'cancelled' ? `Request cancelled by ${name}` : `Request changed by ${name}`,
+    text,
+    html,
+  };
+}
+
 async function sendMail(message: { to: string; subject: string; text: string; html: string }) {
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD;
@@ -236,6 +274,39 @@ async function handleSubmitted(id: string, email: unknown, res: VercelResponse) 
     await sendMail({ to, ...adminEmail(id, request) });
   } catch (err) {
     await db.ref(`notifyState/${id}/admin`).remove(); // let a later call try again
+    throw err;
+  }
+  return res.status(200).json({ sent: true });
+}
+
+async function handleStudentUpdate(id: string, action: unknown, res: VercelResponse) {
+  if (action !== 'cancelled' && action !== 'edited') return res.status(400).json({ error: 'Unknown action.' });
+
+  const db = getDatabase();
+  const snap = await db.ref(`requests/${id}`).get();
+  if (!snap.exists()) return res.status(404).json({ error: 'Request not found.' });
+
+  const request = snap.val() as StoredRequest;
+  if (action === 'cancelled' && !(request.status === 'Rejected' && request.rejectReason === CANCEL_REASON)) {
+    return res.status(200).json({ skipped: 'not-cancelled' });
+  }
+  if (action === 'edited' && request.status !== 'Pending') return res.status(200).json({ skipped: 'not-pending' });
+
+  // A cancellation is emailed once; edits at most once every two minutes
+  const flag = db.ref(`notifyState/${id}/${action}`);
+  const now = Date.now();
+  const claim = await flag.transaction((current) => {
+    if (action === 'cancelled') return current ? undefined : now;
+    return typeof current === 'number' && now - current < 120_000 ? undefined : now;
+  });
+  if (!claim.committed) return res.status(200).json({ skipped: 'already-sent' });
+
+  const to = process.env.ADMIN_NOTIFY_EMAIL || process.env.GMAIL_USER;
+  try {
+    if (!to) throw new Error('No admin email address is set.');
+    await sendMail({ to, ...updateEmail(id, request, action) });
+  } catch (err) {
+    await flag.remove();
     throw err;
   }
   return res.status(200).json({ sent: true });
@@ -294,6 +365,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     type?: unknown;
     id?: unknown;
     email?: unknown;
+    action?: unknown;
   };
   if (typeof body.id !== 'string' || !REQUEST_ID.test(body.id)) {
     return res.status(400).json({ error: 'Bad request id.' });
@@ -302,6 +374,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     initAdmin();
     if (body.type === 'submitted') return await handleSubmitted(body.id, body.email, res);
+    if (body.type === 'student-update') return await handleStudentUpdate(body.id, body.action, res);
     if (body.type === 'decision') return await handleDecision(body.id, req, res);
     return res.status(400).json({ error: 'Unknown type.' });
   } catch (err) {

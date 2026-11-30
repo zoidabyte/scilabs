@@ -39,3 +39,17 @@ export async function notifySubmitted(id: string) {
     console.warn('Email notification was not sent:', error);
   }
 }
+
+/** Tells the server a pending request was cancelled or edited, so the admin gets an email. Never throws. */
+export async function notifyStudentUpdate(id: string, action: 'cancelled' | 'edited') {
+  try {
+    const res = await fetch('/api/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'student-update', id, action }),
+    });
+    if (!res.ok) console.warn('Email notification was not sent:', res.status);
+  } catch (error) {
+    console.warn('Email notification was not sent:', error);
+  }
+}
