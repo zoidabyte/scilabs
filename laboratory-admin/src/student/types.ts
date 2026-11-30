@@ -26,6 +26,8 @@ interface BaseRequest {
   rejectReason?: string;
   /** ISO timestamp of when the admin approved or rejected it. */
   decidedAt?: string;
+  /** Which version of the borrowing / laboratory use policy the student agreed to, and when. Older requests don't have it. */
+  policyAccepted?: { version: string; at: string };
 }
 
 /** "I need these apparatus on this day." */
@@ -35,8 +37,6 @@ export interface BorrowRequest extends BaseRequest {
   neededOn: string;
   /** ISO timestamp of when the apparatus was handed back. Set by the admin. */
   returnedAt?: string;
-  /** Which version of the Laboratory Borrowing Policy the student agreed to, and when. Older requests don't have it. */
-  policyAccepted?: { version: string; at: string };
 }
 
 /** "I want this laboratory at this time" (apparatus optional). */
