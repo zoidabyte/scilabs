@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { usePresence } from '../hooks/usePresence';
 import type { EquipmentItem } from '../types';
-import { formatDayShort, toDateKey } from '../utils/schedule';
+import { formatDayShort, fromDateKey, toDateKey } from '../utils/schedule';
 import { SYNC_ENABLED, type Basket } from './hooks';
 import {
   MAX_BASKET_ITEMS,
@@ -33,6 +33,21 @@ const SCOPES: Scope[] = ['Physics', 'Biology', 'Chemistry', 'SHS'];
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+/** How many days after the needed date the apparatus may be kept. */
+const MAX_LOAN_DAYS = 30;
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+const validateReturnBy = (returnBy: string, neededOn: string): string => {
+  if (!DATE_KEY.test(returnBy)) return 'Choose the date you will return it.';
+  if (DATE_KEY.test(neededOn)) {
+    if (returnBy < neededOn) return 'The return date can’t be before the date you need it.';
+    const start = fromDateKey(neededOn);
+    const latest = toDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + MAX_LOAN_DAYS));
+    if (returnBy > latest) return `Apparatus can be kept for up to ${MAX_LOAN_DAYS} days.`;
+  }
+  return '';
+};
+
 interface BorrowTabProps {
   equipment: EquipmentItem[];
   basket: Basket;
@@ -61,6 +76,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
   const [query, setQuery] = useState('');
   const [purpose, setPurpose] = useState('');
   const [neededOn, setNeededOn] = useState(todayKey);
+  const [returnBy, setReturnBy] = useState(todayKey);
   const [agreed, setAgreed] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<BorrowRequest | null>(null);
@@ -102,6 +118,13 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
   const details: DetailsInput = { ...profile, purpose };
   const errors = validateDetails(details);
   const neededOnError = validateNeededOn(neededOn, todayKey);
+  const returnByError = validateReturnBy(returnBy, neededOn);
+
+  // Same-day return is the default; moving "needed on" later pulls the return date along with it
+  const handleNeededOnChange = (value: string) => {
+    setNeededOn(value);
+    if (DATE_KEY.test(value) && returnBy < value) setReturnBy(value);
+  };
 
   const handleDetailsChange = (patch: Partial<DetailsInput>) => {
     const { purpose: nextPurpose, ...rest } = patch;
@@ -118,6 +141,10 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
     }
     if (neededOnError) {
       document.getElementById('borrow-needed-on')?.focus();
+      return;
+    }
+    if (returnByError) {
+      document.getElementById('borrow-return-by')?.focus();
       return;
     }
     if (!agreed) {
@@ -140,6 +167,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
       purpose: purpose.trim(),
       items: basketItems,
       neededOn,
+      returnBy,
       policyAccepted: policyAcceptance(),
     };
     onSubmit(request, student);
@@ -174,6 +202,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
         <section aria-label="Your request" className={`${card} space-y-3`}>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Needed on {formatDayShort(submitted.neededOn)}
+            {submitted.returnBy ? ` · Return by ${formatDayShort(submitted.returnBy)}` : ''}
           </p>
           <ul className="space-y-1">
             {submitted.items.map((i) => (
@@ -253,7 +282,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
                   type="date"
                   min={todayKey}
                   value={neededOn}
-                  onChange={(e) => setNeededOn(e.target.value)}
+                  onChange={(e) => handleNeededOnChange(e.target.value)}
                   aria-invalid={attempted && neededOnError ? true : undefined}
                   aria-describedby={attempted && neededOnError ? 'borrow-needed-on-error' : undefined}
                   className={inputClass}
@@ -262,6 +291,28 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
                   <p id="borrow-needed-on-error" className="text-sm text-rose-700 dark:text-rose-400">
                     {neededOnError}
                   </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="borrow-return-by" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Return by
+                </label>
+                <input
+                  id="borrow-return-by"
+                  type="date"
+                  min={neededOn}
+                  value={returnBy}
+                  onChange={(e) => setReturnBy(e.target.value)}
+                  aria-invalid={attempted && returnByError ? true : undefined}
+                  aria-describedby="borrow-return-by-help"
+                  className={inputClass}
+                />
+                <p id="borrow-return-by-help" className="text-sm text-slate-600 dark:text-slate-400">
+                  The day you will bring it back to the laboratory. Late returns are reported to the admin.
+                </p>
+                {attempted && returnByError && (
+                  <p className="text-sm text-rose-700 dark:text-rose-400">{returnByError}</p>
                 )}
               </div>
 

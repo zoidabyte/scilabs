@@ -29,6 +29,7 @@ interface StoredRequest {
   items?: Array<{ name?: string; qty?: number }>;
   rejectReason?: string;
   neededOn?: string;
+  returnBy?: string;
   lab?: string;
   date?: string;
   start?: number;
@@ -103,6 +104,7 @@ function detailRows(id: string, request: StoredRequest): Array<[string, string]>
     }
   } else {
     rows.push(['Needed on', prettyDate(request.neededOn)]);
+    if (request.returnBy) rows.push(['Return by', prettyDate(request.returnBy)]);
   }
 
   const items = (request.items ?? []).filter((i) => i?.name);
@@ -174,7 +176,9 @@ function studentEmail(id: string, request: StoredRequest) {
     : `We regret to inform you that your ${kindName(request)} was not approved. The details are listed below.`;
   const reason = !approved && request.rejectReason ? `Reason: ${request.rejectReason}` : '';
   const closing = approved
-    ? 'Please keep the reference number for your records.'
+    ? request.kind === 'borrow' && request.returnBy
+      ? `Please return the apparatus to the laboratory on or before ${prettyDate(request.returnBy)}, and keep the reference number for your records.`
+      : 'Please keep the reference number for your records.'
     : 'You are welcome to submit a new request through the student page if you still need the laboratory or apparatus.';
 
   const text = [

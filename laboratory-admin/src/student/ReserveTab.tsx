@@ -11,6 +11,8 @@ import {
   type DetailsInput,
   type Interval,
 } from './logic';
+import { LAB_POLICY_CHECKBOX_ID, PolicyAgreement } from './PolicyAgreement';
+import { policyAcceptance } from './policy';
 import type { LabRequest, RequestedItem, StudentProfile } from './types';
 import {
   DetailsFields,
@@ -288,6 +290,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   const [extras, setExtras] = useState<ExtraStudent[]>([]);
   const extraKey = useRef(0);
   const [purpose, setPurpose] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [submitted, setSubmitted] = useState<LabRequest | null>(null);
 
@@ -388,6 +391,10 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       document.getElementById(`reserve-extra-${firstBad.key}-${extraMissing(firstBad)}`)?.focus();
       return;
     }
+    if (!agreed) {
+      document.getElementById(LAB_POLICY_CHECKBOX_ID)?.focus();
+      return;
+    }
     if (!lab || !chosen) {
       setStep('when');
       return;
@@ -415,6 +422,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       date,
       start: chosen.start,
       end: chosen.end,
+      policyAccepted: policyAcceptance('lab'),
     };
     onSubmit(request, student);
     setSubmitted(request);
@@ -431,6 +439,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     setCodename('');
     setExtras([]);
     setPurpose('');
+    setAgreed(false);
     setAttempted(false);
     setStep('when');
   };
@@ -693,6 +702,8 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
             </button>
           )}
         </section>
+
+        <PolicyAgreement kind="lab" checked={agreed} onChange={setAgreed} error={attempted && !agreed} />
 
         <button type="submit" className={btnPrimary}>
           Send reservation
