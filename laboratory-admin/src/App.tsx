@@ -8,7 +8,14 @@ import { Settings } from './components/pages/Settings';
 import { Sidebar } from './components/Sidebar';
 import { AuthGate, SetupNotice } from './components/AuthGate';
 import { SeedPrompt } from './components/SeedPrompt';
-import { LoadingBadge, PageSkeleton, useMinimumLoading } from './components/LoadingUI';
+import {
+  LoadingBadge,
+  MobileTopBarSkeleton,
+  PageHeaderSkeleton,
+  PageSkeleton,
+  SidebarSkeleton,
+  useMinimumLoading,
+} from './components/LoadingUI';
 import { isPermissionDenied } from './lib/errors';
 import { firebaseReady, missingFirebaseEnv } from './lib/firebase.ts';
 import { signOutUser } from './hooks/useAdminSession';
@@ -45,7 +52,7 @@ function AdminApp({ user }: { user: User }) {
     clearWriteError,
   } = useLabData();
 
-  // Keeps the skeleton visible for at least 1 second, so it doesn't just flash
+  // Keeps the skeleton visible for at least 2 seconds, so it doesn't just flash
   const showLoading = useMinimumLoading(loading);
 
   // Number bubbles in the sidebar: requests waiting for an answer
@@ -105,9 +112,6 @@ function AdminApp({ user }: { user: User }) {
       );
     }
 
-    // Skeleton that matches the page you're on, while the spinner badge shows bottom-right
-    if (showLoading) return <PageSkeleton page={activePage} />;
-
     if (equipment.length === 0) return <SeedPrompt />;
 
     return (
@@ -134,6 +138,25 @@ function AdminApp({ user }: { user: User }) {
       </>
     );
   };
+
+  // While the first load is going on, the WHOLE screen is skeletons:
+  // sidebar, top bar, page title and content. (If loading fails, the normal screen shows the error.)
+  if (showLoading && !error) {
+    return (
+      <div className="flex min-h-screen relative overflow-x-clip">
+        <div className="bg-ambient" />
+        <SidebarSkeleton />
+        <main className="flex-1 min-w-0 z-10">
+          <MobileTopBarSkeleton />
+          <div className="p-4 sm:p-6 lg:p-8">
+            <PageHeaderSkeleton />
+            <PageSkeleton page={activePage} />
+          </div>
+        </main>
+        <LoadingBadge show label="Syncing lab data…" />
+      </div>
+    );
+  }
 
   return (
     // overflow-x-clip (not hidden) so the desktop sidebar's `sticky` keeps working
@@ -204,9 +227,6 @@ function AdminApp({ user }: { user: User }) {
           </div>
         </div>
       </main>
-
-      {/* Bottom-right spinner while the lab data loads (not on Settings, which never waits for it) */}
-      <LoadingBadge show={showLoading && !error && activePage !== 'settings'} label="Syncing lab data…" />
     </div>
   );
 }

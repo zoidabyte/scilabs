@@ -54,6 +54,63 @@ export const LoadingBadge: React.FC<LoadingBadgeProps> = ({
   );
 };
 
+/* ---------- Whole-screen pieces (admin) ---------- */
+
+/** Matches the desktop sidebar. Hidden on phones, where the real sidebar is an off-screen drawer. */
+export const SidebarSkeleton: React.FC = () => (
+  <aside
+    aria-hidden="true"
+    className="hidden w-64 shrink-0 flex-col justify-between border-r border-slate-200/50 bg-white/90 p-4 dark:border-slate-800/50 dark:bg-slate-900/90 lg:sticky lg:top-0 lg:flex lg:h-dvh"
+  >
+    <div>
+      {/* Logo + name */}
+      <div className="mb-6 flex items-center gap-3 border-b border-slate-200/60 px-3 py-4 dark:border-slate-800/60">
+        <Skeleton className="size-11 shrink-0 rounded-xl" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+      </div>
+
+      {/* Nav items */}
+      <div className="space-y-1.5">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex h-11 items-center gap-3 px-3.5">
+            <Skeleton className="size-[18px] rounded" />
+            <Skeleton className="h-3.5 w-24" />
+          </div>
+        ))}
+      </div>
+    </div>
+
+    {/* Footer card */}
+    <div className="space-y-2 rounded-xl border border-slate-200/50 bg-slate-100/70 px-3.5 py-3 dark:border-slate-800/60 dark:bg-slate-800/40">
+      <Skeleton className="h-2.5 w-16" />
+      <Skeleton className="h-3.5 w-20" />
+    </div>
+  </aside>
+);
+
+/** The sticky top bar that phones and tablets show instead of the sidebar. */
+export const MobileTopBarSkeleton: React.FC = () => (
+  <div
+    aria-hidden="true"
+    className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200/60 bg-white/95 px-4 py-3 dark:border-slate-800/60 dark:bg-slate-950/95 lg:hidden"
+  >
+    <Skeleton className="-ml-2 size-10 rounded-xl" />
+    <Skeleton className="size-7 rounded-lg" />
+    <Skeleton className="h-4 w-36" />
+  </div>
+);
+
+/** Page title + subtitle. */
+export const PageHeaderSkeleton: React.FC = () => (
+  <div aria-hidden="true" className="mb-6 space-y-2.5 lg:mb-8">
+    <Skeleton className="h-8 w-64 max-w-full sm:h-9" />
+    <Skeleton className="h-3 w-80 max-w-full" />
+  </div>
+);
+
 /* ---------- Admin page skeletons ---------- */
 
 export const ApparatusSkeleton: React.FC = () => (
@@ -212,8 +269,37 @@ export const PageSkeleton: React.FC<{ page: NavPage }> = ({ page }) => {
   return <ApparatusSkeleton />;
 };
 
-/* ---------- Student page skeleton (phone layout) ---------- */
+/* ---------- Student page skeletons (phone layout) ---------- */
 
+/** Top bar: logo + name. */
+export const StudentHeaderSkeleton: React.FC = () => (
+  <header
+    aria-hidden="true"
+    className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 dark:border-slate-800 dark:bg-slate-950/95"
+  >
+    <Skeleton className="size-8 shrink-0 rounded-lg" />
+    <Skeleton className="h-4 w-40" />
+  </header>
+);
+
+/** Bottom tab bar: three icons with labels. */
+export const StudentNavSkeleton: React.FC = () => (
+  <div
+    aria-hidden="true"
+    className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-800 dark:bg-slate-950"
+  >
+    <div className="mx-auto grid h-16 max-w-md grid-cols-3">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="flex flex-col items-center justify-center gap-1.5">
+          <Skeleton className="size-6 rounded-md" />
+          <Skeleton className="h-3 w-12" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+/** The page content between the header and the bottom bar. */
 export const StudentSkeleton: React.FC = () => (
   <div aria-hidden="true" className="space-y-4">
     <Skeleton className="h-6 w-44" />
