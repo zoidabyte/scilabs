@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Menu, FlaskConical } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { Apparatus } from './components/pages/Apparatus';
 import { LabSchedule } from './components/pages/LabSchedule';
@@ -168,8 +168,8 @@ function AdminApp({ user }: { user: User }) {
             <Menu size={22} />
           </button>
           <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
-            <FlaskConical size={18} className="text-indigo-600 dark:text-indigo-400" />
-            Science Laboratories
+            <img src="/pascilogo.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
+            Pascian Laboratories
           </div>
         </div>
 

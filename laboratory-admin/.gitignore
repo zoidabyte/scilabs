@@ -6,11 +6,29 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+firebase-debug.log*
+firebase-debug.*.log*
 
+# Dependencies and build output
 node_modules
 dist
 dist-ssr
+.vercel
+.firebase
+*.tsbuildinfo
 *.local
+
+# Secrets and API keys (never commit these)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+service-account*.json
+*-service-account*.json
+*firebase-adminsdk*.json
+serviceAccount*.json
+credentials.json
 
 # Editor directories and files
 .vscode/*

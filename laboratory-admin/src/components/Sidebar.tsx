@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { LayoutGrid, Calendar, History, Settings, FlaskConical, X } from 'lucide-react';
+import { LayoutGrid, Calendar, History, Settings, X } from 'lucide-react';
 import type { NavPage } from '../types';
 
 interface SidebarProps {
@@ -46,12 +46,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isO
       <div>
         {/* Brand Header */}
         <div className="flex items-center gap-3 px-3 py-4 mb-6 border-b border-slate-200/60 dark:border-slate-800/60">
-          <div className="p-2.5 bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-500/25 ring-1 ring-white/20">
-            <FlaskConical size={22} />
-          </div>
+          <img
+            src="/pascilogo.png"
+            alt=""
+            width={44}
+            height={44}
+            className="h-11 w-11 shrink-0 object-contain"
+          />
           <div className="flex-1">
             <h1 className="font-bold text-slate-900 dark:text-white text-base tracking-tight leading-tight">
-              Science
+              Pascian
             </h1>
             <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 tracking-wide">
               Laboratories
