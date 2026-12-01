@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { FirebaseError } from 'firebase/app';
 import { signInWithEmailAndPassword, type User } from 'firebase/auth';
-import { FlaskConical } from 'lucide-react';
 import { auth } from '../lib/firebase.ts';
 import { signOutUser, useAdminSession } from '../hooks/useAdminSession';
 
@@ -40,11 +39,15 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <main className="flex min-h-screen items-center justify-center px-4 py-10">
     <div className="surface-frame w-full max-w-sm p-6 sm:p-8">
       <div className="mb-6 flex items-center gap-3">
-        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white">
-          <FlaskConical size={20} aria-hidden="true" />
-        </div>
+        <img
+          src="/pascilogo.png"
+          alt=""
+          width={40}
+          height={40}
+          className="h-10 w-10 shrink-0 object-contain"
+        />
         <div>
-          <p className="text-base font-semibold text-slate-900 dark:text-white">Science Laboratories</p>
+          <p className="text-base font-semibold text-slate-900 dark:text-white">Pascian Laboratories</p>
           <p className="text-sm text-slate-600 dark:text-slate-400">Pascian TLE-ICT Lab Administration</p>
         </div>
       </div>

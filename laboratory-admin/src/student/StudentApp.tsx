@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, FlaskConical, Calendar, Package } from 'lucide-react';
-import { LoadingBadge, StudentSkeleton, useMinimumLoading } from '../components/LoadingUI';import { BorrowTab } from './BorrowTab';
+import { ClipboardList, Calendar, Package } from 'lucide-react';
+import { LoadingBadge, StudentSkeleton, useMinimumLoading } from '../components/LoadingUI';
+import { BorrowTab } from './BorrowTab';
 import { MyRequestsTab } from './MyRequestsTab';
 import { ReserveTab } from './ReserveTab';
 import { useBasket, useStudentData } from './hooks';
@@ -26,9 +27,9 @@ export default function StudentApp() {
 
   // True while the equipment list / requests are still coming in from the database
   const loading = useMinimumLoading(data.loading);
-  
+
   useEffect(() => {
-    document.title = 'Student · Science Laboratories';
+    document.title = 'Student · Pascian Laboratories';
   }, []);
 
   // Remember name, grade and section on this phone
@@ -63,10 +64,14 @@ export default function StudentApp() {
   return (
     <div className="mx-auto min-h-dvh w-full max-w-md">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 dark:border-slate-800 dark:bg-slate-950/95">
-        <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white">
-          <FlaskConical size={18} aria-hidden="true" />
-        </div>
-        <p className="text-base font-semibold text-slate-900 dark:text-white">Science Laboratories</p>
+        <img
+          src="/pascilogo.png"
+          alt=""
+          width={32}
+          height={32}
+          className="h-8 w-8 shrink-0 object-contain"
+        />
+        <p className="text-base font-semibold text-slate-900 dark:text-white">Pascian Laboratories</p>
       </header>
 
       {/* All three screens stay mounted, so switching tabs never loses what you typed.
