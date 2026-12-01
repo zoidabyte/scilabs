@@ -11,7 +11,9 @@ import {
   validateNeededOn,
   type DetailsInput,
 } from './logic';
+import { useBookingSettings } from '../lib/bookingSettings';
 import { EmailField } from './EmailField';
+import { db } from './firebase';
 import { isValidEmail, loadEmail } from './notify';
 import { PolicyAgreement, POLICY_CHECKBOX_ID } from './PolicyAgreement';
 import { policyAcceptance } from './policy';
@@ -35,17 +37,15 @@ const SCOPES: Scope[] = ['Physics', 'Biology', 'Chemistry', 'SHS'];
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-/** How many days after the needed date the apparatus may be kept. */
-const MAX_LOAN_DAYS = 30;
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-const validateReturnBy = (returnBy: string, neededOn: string): string => {
+const validateReturnBy = (returnBy: string, neededOn: string, maxLoanDays: number): string => {
   if (!DATE_KEY.test(returnBy)) return 'Choose the date you will return it.';
   if (DATE_KEY.test(neededOn)) {
     if (returnBy < neededOn) return 'The return date can’t be before the date you need it.';
     const start = fromDateKey(neededOn);
-    const latest = toDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + MAX_LOAN_DAYS));
-    if (returnBy > latest) return `Apparatus can be kept for up to ${MAX_LOAN_DAYS} days.`;
+    const latest = toDateKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + maxLoanDays));
+    if (returnBy > latest) return `Apparatus can be kept for up to ${maxLoanDays} days.`;
   }
   return '';
 };
@@ -72,6 +72,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
   onViewRequests,
 }) => {
   const todayKey = toDateKey(new Date());
+  const { settings } = useBookingSettings(db);
 
   const [view, setView] = useState<View>('browse');
   const [scope, setScope] = useState<Scope>('Physics');
@@ -120,7 +121,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
   const details: DetailsInput = { ...profile, purpose };
   const errors = validateDetails(details);
   const neededOnError = validateNeededOn(neededOn, todayKey);
-  const returnByError = validateReturnBy(returnBy, neededOn);
+  const returnByError = validateReturnBy(returnBy, neededOn, settings.maxLoanDays);
 
   // Same-day return is the default; moving "needed on" later pulls the return date along with it
   const handleNeededOnChange = (value: string) => {

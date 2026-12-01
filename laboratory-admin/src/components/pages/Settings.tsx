@@ -3,6 +3,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
 import { useTerms } from '../../hooks/useTerms';
 import { isPermissionDenied } from '../../lib/errors';
+import { AdminsSection } from '../settings/AdminsSection';
+import { BookingSection } from '../settings/BookingSection';
 
 interface SettingsProps {
   theme: 'light' | 'dark';
@@ -178,7 +180,11 @@ export const Settings: React.FC<SettingsProps> = ({ theme, setTheme, userEmail, 
         </p>
       </section>
 
+      <BookingSection />
+
       <TermsSection />
+
+      <AdminsSection />
 
       <section aria-label="Account" className="surface-frame p-6">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">Account</h2>

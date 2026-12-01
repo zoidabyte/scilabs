@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import type { LabName } from '../types';
 import { formatClock, fromDateKey, toDateKey } from '../utils/schedule';
+import { useBookingSettings, type BookingSettings } from '../lib/bookingSettings';
 import { EmailField } from './EmailField';
+import { db } from './firebase';
 import { isValidEmail, loadEmail } from './notify';
 import { SYNC_ENABLED } from './hooks';
 import {
@@ -34,19 +36,17 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** Suggested codes for the left box. Students can still type any other code. */
 const RESEARCH_CODES = ['RIM', 'LS', 'SIE', 'MCS'];
 
-const OPEN_MIN = 7 * 60; // 7:00 AM
-const CLOSE_MIN = 18 * 60; // 6:00 PM
-const DAYS_AHEAD = 60;
-
 /** A time block that covers the whole day: the admin closed the lab for that date. */
 const isFullDay = (b: Interval) => b.start <= 0 && b.end >= 24 * 60;
 
-/** Every day from today onward, Saturdays and Sundays included (YYYY-MM-DD keys). */
-const buildDays = (from: Date, nowMinutes: number): string[] => {
+/** Every open day from today onward, as set in Settings (YYYY-MM-DD keys). */
+const buildDays = (from: Date, nowMinutes: number, s: BookingSettings): string[] => {
   const keys: string[] = [];
-  for (let i = 0; i < DAYS_AHEAD; i++) {
-    if (i === 0 && nowMinutes >= CLOSE_MIN) continue; // already closed today
-    keys.push(toDateKey(new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)));
+  for (let i = 0; i < s.daysAhead; i++) {
+    if (i === 0 && nowMinutes >= s.closeMin) continue; // already closed today
+    const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
+    if (!s.openWeekdays.includes(day.getDay())) continue; // the laboratories are closed on this weekday
+    keys.push(toDateKey(day));
   }
   return keys;
 };
@@ -271,14 +271,15 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
   onViewRequests,
   onGoBorrow,
 }) => {
+  const { settings } = useBookingSettings(db);
   const now = new Date();
   const todayKey = toDateKey(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const openDays = useMemo(() => {
     const t = new Date();
-    return buildDays(t, t.getHours() * 60 + t.getMinutes());
-  }, []);
+    return buildDays(t, t.getHours() * 60 + t.getMinutes(), settings);
+  }, [settings]);
 
   const [step, setStep] = useState<Step>('when');
   const [lab, setLab] = useState<LabName | null>(null);
@@ -312,6 +313,11 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     if (next) setDate(next);
   }, [closedDays, date, openDays]);
 
+  // If the hours or open days change while the page is open, move off a day that is no longer bookable
+  useEffect(() => {
+    if (openDays.length > 0 && !openDays.includes(date)) setDate(openDays[0]);
+  }, [openDays, date]);
+
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -332,8 +338,8 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
 
   let timeError = '';
   if (startMin !== null && endMin !== null) {
-    if (startMin < OPEN_MIN || endMin > CLOSE_MIN) {
-      timeError = `Times must be between ${formatClock(OPEN_MIN)} and ${formatClock(CLOSE_MIN)}.`;
+    if (startMin < settings.openMin || endMin > settings.closeMin) {
+      timeError = `Times must be between ${formatClock(settings.openMin)} and ${formatClock(settings.closeMin)}.`;
     } else if (endMin <= startMin) {
       timeError = 'End time must be after the start time.';
     } else if (date === todayKey && startMin <= nowMinutes) {
