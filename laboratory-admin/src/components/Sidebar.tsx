@@ -51,7 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePage, setActivePage, isO
             alt=""
             width={44}
             height={44}
-            className="h-11 w-11 shrink-0 object-contain"
+            className="h-15 w-15 shrink-0 object-contain"
           />
           <div className="flex-1">
             <h1 className="font-bold text-slate-900 dark:text-white text-base tracking-tight leading-tight">
