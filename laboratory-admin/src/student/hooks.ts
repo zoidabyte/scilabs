@@ -12,10 +12,15 @@ import type { StudentRequest } from './types';
 export const SYNC_ENABLED = true;
 
 /**
- * busy/{lab}/{date}/{id} = { start, end }. Only the times the admin closed (the id is the closure's id).
+ * A time the admin closed. `reason` is only there when the admin chose to show it to students.
+ */
+export type BusyBlock = Interval & { reason?: string };
+
+/**
+ * busy/{lab}/{date}/{id} = { start, end, reason? }. Only the times the admin closed (the id is the closure's id).
  * No names, so students can read it safely. Lab requests do NOT go in here: several groups can share a lab.
  */
-type BusyTree = Record<string, Record<string, Record<string, Interval>>>;
+type BusyTree = Record<string, Record<string, Record<string, BusyBlock>>>;
 
 /** Copies what can change after sending (answers, return time, and the student's own edits) from the database. */
 function applyLive(current: StudentRequest, live: Record<string, unknown>): StudentRequest {
@@ -42,7 +47,7 @@ function applyLive(current: StudentRequest, live: Record<string, unknown>): Stud
 /**
  * Everything the student screens read and write lives here:
  *   - `equipment`  -> /equipment (falls back to the mock list while that node is empty)
- *   - `getBusy`    -> /busy (times the admin closed, never names)
+ *   - `getBusy`    -> /busy (times the admin closed, never names; a reason only if the admin chose to show it)
  *   - `submit`     -> writes /requests/{id}
  *   - `requests`   -> this phone's own requests, with live status from /requests/{id}/status
  *   - `loading`    -> true until the first answer from /equipment and /busy has arrived
@@ -127,11 +132,11 @@ export function useStudentData() {
   }, [idsKey]);
 
   const getBusy = useCallback(
-    (lab: LabName, date: string): Interval[] =>
+    (lab: LabName, date: string): BusyBlock[] =>
       // Older versions also stored every lab request here (ids start with "REQ-"). Those no longer block anyone.
       Object.entries(busyTree[lab]?.[date] ?? {})
         .filter(([key]) => !key.startsWith('REQ-'))
-        .map(([, interval]) => interval),
+        .map(([, block]) => block),
     [busyTree]
   );
 

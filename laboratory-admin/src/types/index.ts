@@ -52,6 +52,8 @@ export interface LabBlock {
   start: number;
   end: number;
   reason?: string;
+  /** When true, students see the reason next to the closed day or time. Off by default. */
+  showReason?: boolean;
   createdAt: string;
 }
 
@@ -74,6 +76,20 @@ export interface SchoolTerm {
   start: string;
   /** YYYY-MM-DD, last day of the term */
   end: string;
+}
+
+/** One line of the audit log: who did what, and when. Entries are only ever added, never edited. */
+export interface AuditEntry {
+  id: string;
+  /** ISO timestamp */
+  at: string;
+  uid: string;
+  email: string | null;
+  /** Like "request.approved" or "block.added". The part before the dot is the group. */
+  action: string;
+  summary: string;
+  /** The request, closure or user the action was about. */
+  targetId?: string;
 }
 
 export interface HistoryRecord {

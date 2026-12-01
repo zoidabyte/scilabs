@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { onValue, push, ref, runTransaction, update } from 'firebase/database';
 import { db } from '../lib/firebase.ts';
 import { notifyDecision } from '../lib/notifyDecision';
+import { logAudit } from '../lib/audit';
 import { useRealtimeList } from '../lib/useRealtimeList';
 import { describeItems, toHistoryRecord, toReservation } from '../student/logic';
 import type {
@@ -271,6 +272,12 @@ export function useLabData() {
 
   const reservations = useMemo(() => labRequests.map(toLabReservation), [labRequests]);
 
+  /** For the audit log: the name of the student a request belongs to. */
+  const studentName = useCallback(
+    (id: string) => requests.find((r) => r.id === id)?.student.name ?? 'a student',
+    [requests]
+  );
+
   const history = useMemo(() => {
     const todayKey = toDateKey(now);
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -376,6 +383,16 @@ export function useLabData() {
         throw err;
       }
 
+      const target = borrow ?? lab;
+      void logAudit({
+        action:
+          status === 'Approved' ? 'request.approved' : status === 'Rejected' ? 'request.rejected' : 'request.reopened',
+        targetId: id,
+        summary: `${status === 'Pending' ? 'Reopened' : status} ${borrow ? 'borrow request' : 'lab reservation'} ${id}${
+          target ? ` from ${target.student.name}` : ''
+        }${status === 'Rejected' && trimmed ? ` (reason: ${trimmed.slice(0, 120)})` : ''}`,
+      });
+
       // Saved: email the student. This never blocks or undoes the decision.
       if (status !== 'Pending') void notifyDecision(id);
     },
@@ -429,6 +446,11 @@ export function useLabData() {
           await stock.undo();
           throw err;
         }
+        void logAudit({
+          action: 'request.returned',
+          targetId: id,
+          summary: `Marked ${id} as returned (${borrow.student.name})`,
+        });
       } catch (err) {
         reportFailure(err, 'Could not mark that as returned. Check your connection and try again.');
       }
@@ -454,11 +476,16 @@ export function useLabData() {
             reportedAt: new Date().toISOString(),
           },
         });
+        void logAudit({
+          action: 'replacement.reported',
+          targetId: id,
+          summary: `Reported ${kind.toLowerCase()} items for ${studentName(id)} (${id}): ${note.trim().slice(0, 150)}`,
+        });
       } catch (err) {
         reportFailure(err, 'Could not save that. Check your connection and try again.');
       }
     },
-    [reportFailure]
+    [reportFailure, studentName]
   );
 
   /** Activity Logs: the student replaced the item, or the admin waived the replacement. */
@@ -469,11 +496,16 @@ export function useLabData() {
           [`requests/${id}/replacement/status`]: status,
           [`requests/${id}/replacement/resolvedAt`]: new Date().toISOString(),
         });
+        void logAudit({
+          action: status === 'Replaced' ? 'replacement.replaced' : 'replacement.waived',
+          targetId: id,
+          summary: `${status === 'Replaced' ? 'Marked replaced' : 'Waived replacement'} for ${studentName(id)} (${id})`,
+        });
       } catch (err) {
         reportFailure(err, 'Could not save that. Check your connection and try again.');
       }
     },
-    [reportFailure]
+    [reportFailure, studentName]
   );
 
   /* ---------- Closed dates and times ---------- */
@@ -494,12 +526,26 @@ export function useLabData() {
       createdAt: new Date().toISOString(),
     };
     // Firebase rejects `undefined`, so only add the reason when there is one
-    if (block.reason?.trim()) record.reason = block.reason.trim();
+    const reason = block.reason?.trim();
+    if (reason) record.reason = reason;
+
+    // Students can read /busy, so the reason only goes there when the admin chose to show it
+    const showReason = Boolean(block.showReason && reason);
+    if (showReason) record.showReason = true;
+    const busyEntry: Record<string, unknown> = { start, end };
+    if (showReason && reason) busyEntry.reason = reason;
 
     try {
       await update(ref(db), {
         [`blocks/${id}`]: record,
-        [`busy/${block.lab}/${block.date}/${id}`]: { start, end },
+        [`busy/${block.lab}/${block.date}/${id}`]: busyEntry,
+      });
+      void logAudit({
+        action: 'block.added',
+        targetId: id,
+        summary: `Closed ${block.lab} on ${block.date} (${
+          block.fullDay ? 'full day' : `${formatClock(start)} - ${formatClock(end)}`
+        })${reason ? `, reason: ${reason.slice(0, 80)}` : ''}${showReason ? ', shown to students' : ''}`,
       });
       return true;
     } catch (err) {
@@ -517,6 +563,13 @@ export function useLabData() {
         await update(ref(db), {
           [`blocks/${id}`]: null,
           [`busy/${block.lab}/${block.date}/${id}`]: null,
+        });
+        void logAudit({
+          action: 'block.removed',
+          targetId: id,
+          summary: `Reopened ${block.lab} on ${block.date} (${
+            block.fullDay ? 'full day' : `${formatClock(block.start)} - ${formatClock(block.end)}`
+          })`,
         });
       } catch (err) {
         console.error('Could not remove the closed time:', err);

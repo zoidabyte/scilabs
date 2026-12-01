@@ -4,6 +4,7 @@ import { ThemeToggle } from '../ThemeToggle';
 import { useTerms } from '../../hooks/useTerms';
 import { isPermissionDenied } from '../../lib/errors';
 import { AdminsSection } from '../settings/AdminsSection';
+import { AuditSection } from '../settings/AuditSection';
 import { BookingSection } from '../settings/BookingSection';
 
 interface SettingsProps {
@@ -185,6 +186,8 @@ export const Settings: React.FC<SettingsProps> = ({ theme, setTheme, userEmail, 
       <TermsSection />
 
       <AdminsSection />
+
+      <AuditSection />
 
       <section aria-label="Account" className="surface-frame p-6">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">Account</h2>

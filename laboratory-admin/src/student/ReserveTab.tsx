@@ -6,7 +6,7 @@ import { useBookingSettings, type BookingSettings } from '../lib/bookingSettings
 import { EmailField } from './EmailField';
 import { db } from './firebase';
 import { isValidEmail, loadEmail } from './notify';
-import { SYNC_ENABLED } from './hooks';
+import { SYNC_ENABLED, type BusyBlock } from './hooks';
 import {
   LABS,
   newRequestId,
@@ -163,7 +163,7 @@ const navBtn =
   'grid size-11 place-items-center rounded-lg text-slate-700 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-800';
 
 interface ReserveTabProps {
-  getBusy: (lab: LabName, date: string) => Interval[];
+  getBusy: (lab: LabName, date: string) => BusyBlock[];
   basketItems: RequestedItem[];
   profile: StudentProfile;
   onProfileChange: (patch: Partial<StudentProfile>) => void;
@@ -304,6 +304,17 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       if (getBusy(lab, day).some(isFullDay)) set.add(day);
     }
     return set;
+  }, [lab, openDays, getBusy]);
+
+  // Closed days where the admin chose to share the reason with students
+  const closureNotes = useMemo(() => {
+    const notes: Array<{ day: string; reason: string }> = [];
+    if (!lab) return notes;
+    for (const day of openDays) {
+      const block = getBusy(lab, day).find((b) => isFullDay(b) && b.reason);
+      if (block?.reason) notes.push({ day, reason: block.reason });
+    }
+    return notes;
   }, [lab, openDays, getBusy]);
 
   // If the picked day is closed for this laboratory, move to the next open day
@@ -766,6 +777,16 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
             Crossed-out days are closed for {lab}.
           </p>
         )}
+        {lab && closureNotes.length > 0 && (
+          <ul className="mt-1 space-y-1 text-sm text-slate-600 dark:text-slate-400">
+            {closureNotes.slice(0, 5).map(({ day, reason }) => (
+              <li key={day}>
+                {dayMedium.format(fromDateKey(day))}: {reason}
+              </li>
+            ))}
+            {closureNotes.length > 5 && <li>…and {closureNotes.length - 5} more closed days</li>}
+          </ul>
+        )}
       </div>
 
       <fieldset className="min-w-0">
@@ -783,7 +804,10 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
           )}
           {lab && shownBusy.length > 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Closed during: {shownBusy.map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}`).join(', ')}
+              Closed during:{' '}
+              {shownBusy
+                .map((b) => `${formatClock(b.start)} – ${formatClock(b.end)}${b.reason ? ` (${b.reason})` : ''}`)
+                .join(', ')}
             </p>
           )}
           <TimeFields

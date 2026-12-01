@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onValue, push, ref, remove, set } from 'firebase/database';
 import { db } from '../lib/firebase';
+import { logAudit } from '../lib/audit';
 import type { SchoolTerm } from '../types';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,11 +55,21 @@ export function useTerms() {
       start: term.start,
       end: term.end,
     });
+    void logAudit({
+      action: 'term.added',
+      targetId: id,
+      summary: `Added term “${term.label.trim().slice(0, 60)}” (${term.start} to ${term.end})`,
+    });
   }, []);
 
-  const removeTerm = useCallback(async (id: string) => {
-    await remove(ref(db, `settings/terms/${id}`));
-  }, []);
+  const removeTerm = useCallback(
+    async (id: string) => {
+      const label = terms.find((t) => t.id === id)?.label ?? id;
+      await remove(ref(db, `settings/terms/${id}`));
+      void logAudit({ action: 'term.removed', targetId: id, summary: `Removed term “${label}”` });
+    },
+    [terms]
+  );
 
   return { terms, loading, error, addTerm, removeTerm };
 }

@@ -8,6 +8,7 @@ import {
   validateBookingSettings,
   type BookingSettings,
 } from '../../lib/bookingSettings';
+import { logAudit } from '../../lib/audit';
 import { isPermissionDenied } from '../../lib/errors';
 
 const fieldClass =
@@ -76,6 +77,12 @@ export const BookingSection: React.FC = () => {
     setSaving(true);
     try {
       await saveBookingSettings(db, draft);
+      void logAudit({
+        action: 'settings.booking',
+        summary: `Changed lab hours and booking rules: open ${toTimeValue(draft.openMin)}-${toTimeValue(draft.closeMin)}, ${draft.openWeekdays
+          .map((d) => WEEKDAYS[d].short)
+          .join(' ')}, up to ${draft.daysAhead} days ahead, loans up to ${draft.maxLoanDays} days`,
+      });
       setSaved(true);
     } catch (err) {
       console.error('Could not save the booking settings:', err);
