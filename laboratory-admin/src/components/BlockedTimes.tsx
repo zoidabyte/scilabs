@@ -149,6 +149,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
   const [start, setStart] = useState('08:00');
   const [end, setEnd] = useState('10:00');
   const [reason, setReason] = useState('');
+  const [showReason, setShowReason] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -158,6 +159,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
   const endMin = toMinutes(end);
   const isRepeating = mode !== 'single';
   const allLabsSelected = selectedLabs.length === labs.length;
+  const hasReason = reason.trim().length > 0;
 
   const dates = useMemo(
     () => expandDates({ mode, date, until, weekdays, includeWeekends }),
@@ -246,6 +248,8 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
         start: fullDay ? 0 : startMin,
         end: fullDay ? 24 * 60 : endMin,
         reason: reason.trim() || undefined,
+        // Only shared with students when there is a reason and the switch is on
+        showReason: showReason && hasReason ? true : undefined,
       });
       if (!ok) break;
       saved += 1;
@@ -258,6 +262,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
       setDate('');
       setUntil('');
       setReason('');
+      setShowReason(false); // back to private for the next closure
       setNotice(`Closed ${saved} ${saved === 1 ? 'entry' : 'entries'}.`);
     } else {
       setNotice(
@@ -468,7 +473,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
 
           <div className="space-y-2">
             <label htmlFor="block-reason" className={labelClass}>
-              Reason <span className="font-normal">(optional, only you see this)</span>
+              Reason <span className="font-normal">(optional)</span>
             </label>
             <input
               id="block-reason"
@@ -480,6 +485,21 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
               placeholder="e.g. Maintenance, school event"
               className={fieldClass}
             />
+            {hasReason && (
+              <>
+                <SwitchRow
+                  id="block-show-reason-label"
+                  label="Show this reason to students"
+                  checked={showReason}
+                  onChange={setShowReason}
+                />
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {showReason
+                    ? 'Students will see this reason next to the closed day or time on the reservation form.'
+                    : 'Only you see this reason. Students will just see the day or time as closed.'}
+                </p>
+              </>
+            )}
           </div>
 
           {problem && (
@@ -533,6 +553,7 @@ export const BlockedTimes: React.FC<BlockedTimesProps> = ({
                       {relativeDayLabel(b.date, todayKey)} ·{' '}
                       {b.fullDay ? 'Full day' : `${formatClock(b.start)} – ${formatClock(b.end)}`}
                       {b.reason ? ` · ${b.reason}` : ''}
+                      {b.reason && b.showReason ? ' (shown to students)' : ''}
                     </p>
                   </div>
                   <button
