@@ -110,7 +110,7 @@ export const AuditSection: React.FC = () => {
           </div>
 
           {visible.length > 0 ? (
-            <ul className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            <ul className="mt-4 max-h-[60vh] divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
               {visible.map((entry) => (
                 <li key={entry.id} className="px-4 py-3">
                   <p className="text-sm text-slate-900 dark:text-slate-100">{entry.summary}</p>
