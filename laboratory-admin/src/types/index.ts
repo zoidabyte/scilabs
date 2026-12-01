@@ -55,6 +55,27 @@ export interface LabBlock {
   createdAt: string;
 }
 
+/** Lost, broken or never-returned items that the student has to replace. */
+export type ReplacementKind = 'Lost' | 'Damaged' | 'Not returned';
+export type ReplacementStatus = 'Pending' | 'Replaced' | 'Waived';
+
+export interface ReplacementInfo {
+  kind: ReplacementKind;
+  status: ReplacementStatus;
+  /** What was lost or damaged, and how many. */
+  note: string;
+}
+
+/** A school term (semester). Used to group overdue apparatus in the admin emails. */
+export interface SchoolTerm {
+  id: string;
+  label: string;
+  /** YYYY-MM-DD, first day of the term */
+  start: string;
+  /** YYYY-MM-DD, last day of the term */
+  end: string;
+}
+
 export interface HistoryRecord {
   id: string;
   dateTime: string;
@@ -69,4 +90,6 @@ export interface HistoryRecord {
   returned?: boolean;
   /** Small line under the items, like "Returned Nov 30, 2:10 PM" or "Rejected: broken glassware". */
   note?: string;
-} 
+  /** Set when something was lost or damaged and has to be replaced. */
+  replacement?: ReplacementInfo;
+}

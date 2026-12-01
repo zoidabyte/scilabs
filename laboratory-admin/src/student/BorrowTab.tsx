@@ -11,6 +11,8 @@ import {
   validateNeededOn,
   type DetailsInput,
 } from './logic';
+import { EmailField } from './EmailField';
+import { isValidEmail, loadEmail } from './notify';
 import { PolicyAgreement, POLICY_CHECKBOX_ID } from './PolicyAgreement';
 import { policyAcceptance } from './policy';
 import type { BorrowRequest, RequestedItem, StudentProfile } from './types';
@@ -145,6 +147,10 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
     }
     if (returnByError) {
       document.getElementById('borrow-return-by')?.focus();
+      return;
+    }
+    if (!isValidEmail(loadEmail())) {
+      document.getElementById('borrow-email')?.focus();
       return;
     }
     if (!agreed) {
@@ -322,6 +328,12 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
                 errors={errors}
                 attempted={attempted}
                 onChange={handleDetailsChange}
+              />
+
+              <EmailField
+                idPrefix="borrow"
+                showError={attempted}
+                hint="We’ll email you when the admin answers, and remind you before the apparatus is due back. If you don’t see it, please check your Spam folder."
               />
             </section>
 

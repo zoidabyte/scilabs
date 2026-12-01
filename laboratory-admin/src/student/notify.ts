@@ -4,26 +4,30 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export const isValidEmail = (value: string) => value.trim().length <= 254 && EMAIL_PATTERN.test(value.trim());
 
-/** The student's email is remembered on this phone only. It is optional. */
+/** Kept in memory too, so the email still works when the browser blocks storage. */
+let memoryEmail = '';
+
+/** The student's email is remembered on this phone only. It is required to borrow or reserve. */
 export function loadEmail(): string {
   try {
-    return localStorage.getItem(EMAIL_KEY) ?? '';
+    return localStorage.getItem(EMAIL_KEY) ?? memoryEmail;
   } catch {
-    return '';
+    return memoryEmail;
   }
 }
 
 export function saveEmail(value: string) {
+  memoryEmail = value.trim();
   try {
     localStorage.setItem(EMAIL_KEY, value.trim());
   } catch {
-    // Storage blocked or full: not critical.
+    // Storage blocked or full: the in-memory copy still works for this visit.
   }
 }
 
 /**
  * Tells the server a request was just saved, so it can email the admin.
- * Sends the student's email (if they gave one) so they can be emailed when the admin decides.
+ * Sends the student's email so they can be emailed when the admin decides and when apparatus is due back.
  * Never throws: a failed email must not affect the request itself.
  */
 export async function notifySubmitted(id: string) {

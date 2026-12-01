@@ -8,11 +8,19 @@ import { describeItems, toHistoryRecord, toReservation } from '../student/logic'
 import type {
   BorrowRequest,
   LabRequest,
+  Replacement,
   RequestedItem,
   RequestStatus,
   StudentRequest,
 } from '../student/types';
-import type { EquipmentItem, HistoryRecord, LabBlock, Reservation, ReservationStatus } from '../types';
+import type {
+  EquipmentItem,
+  HistoryRecord,
+  LabBlock,
+  ReplacementKind,
+  Reservation,
+  ReservationStatus,
+} from '../types';
 import { formatClock, toDateKey } from '../utils/schedule';
 
 /** A "full day" closure is stored as 00:00 to 24:00, so it overlaps any time slot a student could pick. */
@@ -35,6 +43,27 @@ const labHistoryStatus: Record<RequestStatus, HistoryRecord['status']> = {
   Rejected: 'Already Done',
 };
 
+/** The day borrowed apparatus is due back: the student's return date, or the needed date for older requests. */
+const dueOf = (request: BorrowRequest): string =>
+  request.returnBy && request.returnBy >= request.neededOn ? request.returnBy : request.neededOn;
+
+/** "Damaged: 2 beakers (replacement pending)" */
+const replacementNote = (replacement?: Replacement): string | undefined => {
+  if (!replacement) return undefined;
+  const state =
+    replacement.status === 'Pending' ? 'replacement pending' : replacement.status === 'Replaced' ? 'replaced' : 'waived';
+  return `${replacement.kind}: ${replacement.note} (${state})`;
+};
+
+const toReplacementInfo = (replacement?: Replacement): HistoryRecord['replacement'] =>
+  replacement
+    ? {
+        kind: replacement.kind as ReplacementKind,
+        status: replacement.status,
+        note: replacement.note,
+      }
+    : undefined;
+
 /** A student's lab request, shaped like the admin's Reservation (with all the extra details). */
 const toLabReservation = (request: LabRequest): Reservation => {
   const items = request.items ?? [];
@@ -52,16 +81,18 @@ const toLabReservation = (request: LabRequest): Reservation => {
 
 /**
  * A student's borrow request, shaped like an Activity Logs row.
- *  - Pending                      -> Pending
- *  - Rejected                     -> Already Done (with the reason as a note)
- *  - Approved and handed back     -> Already Done ("Returned ...")
- *  - Approved, needed in the future -> Scheduled
- *  - Approved, needed today       -> Ongoing
- *  - Approved, needed date passed and not returned -> Overdue
+ *  - Pending                          -> Pending
+ *  - Rejected                         -> Already Done (with the reason as a note)
+ *  - Approved and handed back         -> Already Done ("Returned ...")
+ *  - Approved, lost or damaged        -> Already Done (the replacement is tracked in "To Replace")
+ *  - Approved, needed in the future   -> Scheduled
+ *  - Approved, in use, due back today or later -> Ongoing
+ *  - Approved, return date passed and not returned -> Overdue
  */
 const toBorrowRecord = (request: BorrowRequest, todayKey: string): HistoryRecord => {
   const returnedAt = request.returnedAt ? new Date(request.returnedAt) : null;
   const returned = returnedAt !== null && !Number.isNaN(returnedAt.getTime());
+  const due = dueOf(request);
 
   let status: HistoryRecord['status'] = 'Pending';
   let note: string | undefined;
@@ -73,17 +104,21 @@ const toBorrowRecord = (request: BorrowRequest, todayKey: string): HistoryRecord
     if (returned && returnedAt) {
       status = 'Already Done';
       note = `Returned ${stampFmt.format(returnedAt)}`;
-    } else if (request.neededOn < todayKey) {
+    } else if (request.replacement) {
+      status = 'Already Done';
+    } else if (due < todayKey) {
       status = 'Overdue';
-      note = `Not returned yet. It was needed on ${request.neededOn}.`;
-    } else if (request.neededOn === todayKey) {
-      status = 'Ongoing';
-      note = 'Needed today';
-    } else {
+      note = `Not returned yet. It was due back on ${due}.`;
+    } else if (request.neededOn > todayKey) {
       status = 'Scheduled';
-      note = `Needed on ${request.neededOn}`;
+      note = `Needed on ${request.neededOn}, due back ${due}`;
+    } else {
+      status = 'Ongoing';
+      note = due === todayKey ? 'Due back today' : `Due back ${due}`;
     }
   }
+
+  const combined = [note, replacementNote(request.replacement)].filter(Boolean).join(' · ');
 
   return {
     ...toHistoryRecord({ ...request, items: request.items ?? [] }),
@@ -91,7 +126,8 @@ const toBorrowRecord = (request: BorrowRequest, todayKey: string): HistoryRecord
     source: 'borrow',
     requestStatus: request.status,
     returned,
-    note,
+    note: combined || undefined,
+    replacement: toReplacementInfo(request.replacement),
   };
 };
 
@@ -117,6 +153,13 @@ const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number):
     items.length > 0 ? `Apparatus: ${describeItems(items)}` : '',
   ].filter(Boolean);
 
+  const note = [
+    request.status === 'Rejected' && request.rejectReason ? `Rejected: ${request.rejectReason}` : '',
+    replacementNote(request.replacement) ?? '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return {
     id: request.id,
     dateTime: `${toDateKey(created)} ${formatClock(created.getHours() * 60 + created.getMinutes())}`,
@@ -126,7 +169,8 @@ const toLabRecord = (request: LabRequest, todayKey: string, nowMinutes: number):
     status,
     source: 'lab',
     requestStatus: request.status,
-    note: request.status === 'Rejected' && request.rejectReason ? `Rejected: ${request.rejectReason}` : undefined,
+    note: note || undefined,
+    replacement: toReplacementInfo(request.replacement),
   };
 };
 
@@ -392,6 +436,46 @@ export function useLabData() {
     [borrowRequests, changeStock, reportFailure]
   );
 
+  /* ---------- Lost / damaged items ---------- */
+
+  /**
+   * Activity Logs: something was lost, broken or never returned. The student has to replace it,
+   * and it stays under "To Replace" until it is marked replaced or waived.
+   * Stock counts are not changed automatically: adjust the item under Apparatus if needed.
+   */
+  const recordReplacement = useCallback(
+    async (id: string, kind: ReplacementKind, note: string) => {
+      try {
+        await update(ref(db), {
+          [`requests/${id}/replacement`]: {
+            kind,
+            status: 'Pending',
+            note: note.trim().slice(0, 300),
+            reportedAt: new Date().toISOString(),
+          },
+        });
+      } catch (err) {
+        reportFailure(err, 'Could not save that. Check your connection and try again.');
+      }
+    },
+    [reportFailure]
+  );
+
+  /** Activity Logs: the student replaced the item, or the admin waived the replacement. */
+  const resolveReplacement = useCallback(
+    async (id: string, status: 'Replaced' | 'Waived') => {
+      try {
+        await update(ref(db), {
+          [`requests/${id}/replacement/status`]: status,
+          [`requests/${id}/replacement/resolvedAt`]: new Date().toISOString(),
+        });
+      } catch (err) {
+        reportFailure(err, 'Could not save that. Check your connection and try again.');
+      }
+    },
+    [reportFailure]
+  );
+
   /* ---------- Closed dates and times ---------- */
 
   /** Close a lab for a date (full day, or just a time range). Saved in one atomic update to /blocks and /busy. */
@@ -448,6 +532,8 @@ export function useLabData() {
     removeBlock,
     updateBorrowStatus,
     markReturned,
+    recordReplacement,
+    resolveReplacement,
     equipment: equipment.items,
     setEquipment: equipment.setItems,
     reservations,

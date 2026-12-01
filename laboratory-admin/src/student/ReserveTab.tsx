@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import type { LabName } from '../types';
 import { formatClock, fromDateKey, toDateKey } from '../utils/schedule';
 import { EmailField } from './EmailField';
+import { isValidEmail, loadEmail } from './notify';
 import { SYNC_ENABLED } from './hooks';
 import {
   LABS,
@@ -391,6 +392,10 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       document.getElementById(`reserve-extra-${firstBad.key}-${extraMissing(firstBad)}`)?.focus();
       return;
     }
+    if (!isValidEmail(loadEmail())) {
+      document.getElementById('reserve-email')?.focus();
+      return;
+    }
     if (!agreed) {
       document.getElementById(LAB_POLICY_CHECKBOX_ID)?.focus();
       return;
@@ -611,7 +616,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
         </section>
 
         <section aria-label="Email updates" className={card}>
-          <EmailField idPrefix="reserve" />
+          <EmailField idPrefix="reserve" showError={attempted} />
         </section>
 
         <section aria-label="Additional students" className={`${card} space-y-4`}>

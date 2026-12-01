@@ -37,6 +37,8 @@ function AdminApp({ user }: { user: User }) {
     removeBlock,
     updateBorrowStatus,
     markReturned,
+    recordReplacement,
+    resolveReplacement,
     loading,
     error,
     writeError,
@@ -121,7 +123,13 @@ function AdminApp({ user }: { user: User }) {
           />
         )}
         {activePage === 'history' && (
-          <History history={history} onBorrowStatus={updateBorrowStatus} onReturned={markReturned} />
+          <History
+            history={history}
+            onBorrowStatus={updateBorrowStatus}
+            onReturned={markReturned}
+            onRecordReplacement={recordReplacement}
+            onResolveReplacement={resolveReplacement}
+          />
         )}
       </>
     );
