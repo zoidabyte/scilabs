@@ -4,6 +4,7 @@ import type { EquipmentItem, EquipmentCategory, EducationLevel, JHSSubject } fro
 import { InventoryRow, INVENTORY_GRID } from '../InventoryRow';
 import { ReservationModal } from '../ReservationModal';
 import { usePresence } from '../../hooks/usePresence';
+import { needsAttention } from '../../utils/stock';
 
 interface ApparatusProps {
   equipment: EquipmentItem[];
@@ -13,10 +14,6 @@ interface ApparatusProps {
 const PAGE_SIZE = 25;
 const subjects: JHSSubject[] = ['Physics', 'Biology', 'Chemistry'];
 const categoryOrder: EquipmentCategory[] = ['Equipment', 'Tools', 'Accessories', 'Services'];
-
-/** An item counts as low on stock when this many (or fewer) are left. Change this number to suit the school. */
-const LOW_STOCK_LIMIT = 2;
-const isLowStock = (item: EquipmentItem) => item.total > 0 && item.available <= LOW_STOCK_LIMIT;
 
 type CategoryFilter = 'All' | EquipmentCategory;
 type SortKey = 'name' | 'category' | 'stock';
@@ -229,8 +226,8 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
   // If the chosen category doesn't exist in this group, quietly fall back to All
   const activeCategory: CategoryFilter = category !== 'All' && !categoryCounts[category] ? 'All' : category;
 
-  // Items running low in this group, and whether the "Low stock" filter should apply right now
-  const lowCount = useMemo(() => scopeItems.filter(isLowStock).length, [scopeItems]);
+  // Items that are low or out of stock in this group (see utils/stock.ts), and whether that filter applies right now
+  const lowCount = useMemo(() => scopeItems.filter(needsAttention).length, [scopeItems]);
   const activeLowOnly = lowOnly && lowCount > 0;
 
   const counts = useMemo(() => {
@@ -248,7 +245,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
     return scopeItems
       .filter((item) => {
         if (activeCategory !== 'All' && item.category !== activeCategory) return false;
-        if (activeLowOnly && !isLowStock(item)) return false;
+        if (activeLowOnly && !needsAttention(item)) return false;
         if (tokens.length === 0) return true;
         const haystack = normalize(`${item.name} ${item.id}`);
         return tokens.every((t) => haystack.includes(t));
@@ -484,7 +481,7 @@ export const Apparatus: React.FC<ApparatusProps> = ({ equipment, setEquipment })
         ))}
         {lowCount > 0 && (
           <CategoryChip
-            label={`Low stock (${LOW_STOCK_LIMIT} or fewer)`}
+            label="Low or out of stock"
             count={lowCount}
             active={activeLowOnly}
             warn
