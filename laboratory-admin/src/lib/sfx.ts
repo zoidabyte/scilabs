@@ -2,7 +2,22 @@ import { useSyncExternalStore } from 'react';
 
 // Lahat gawa sa Web Audio, walang audio files. Tutunog lang after ng first tap/keypress (rule ng browsers).
 
-export type SfxName = 'tap' | 'on' | 'off' | 'success' | 'error' | 'notify' | 'soft';
+export type SfxName =
+  | 'tap'
+  | 'primary'
+  | 'nav'
+  | 'tab'
+  | 'settings'
+  | 'menu'
+  | 'select'
+  | 'close'
+  | 'danger'
+  | 'on'
+  | 'off'
+  | 'success'
+  | 'error'
+  | 'notify'
+  | 'soft';
 export type SfxVolume = 'low' | 'medium' | 'high';
 
 export interface SfxPrefs {
@@ -172,8 +187,41 @@ function note(
 type Recipe = (c: AudioContext, out: AudioNode, t: number, v: number) => void;
 
 const RECIPES: Record<SfxName, Recipe> = {
-  // bubble pop, parang may tumalon na tubig sa screen
-  tap: (c, out, t, v) => note(c, out, 300, t, 0.07, v * 0.4, { glideTo: 480 }),
+  // sub buttons, maliit na pop
+  tap: (c, out, t, v) => note(c, out, 340, t, 0.06, v * 0.4, { glideTo: 460 }),
+
+  // main buttons, bup-bump na confident
+  primary: (c, out, t, v) => {
+    note(c, out, 330, t, 0.12, v * 0.8, { partial: 2 });
+    note(c, out, 495, t + 0.075, 0.2, v * 0.85, { partial: 2 });
+  },
+
+  // sidebar/links, soft swish pataas
+  nav: (c, out, t, v) => note(c, out, 240, t, 0.14, v * 0.5, { glideTo: 420 }),
+
+  // tabs, parang kahoy na tok
+  tab: (c, out, t, v) => note(c, out, 523.25, t, 0.1, v * 0.6, { partial: 3, glideTo: 480 }),
+
+  // settings, click-click na parang dial
+  settings: (c, out, t, v) => {
+    note(c, out, 480, t, 0.04, v * 0.45);
+    note(c, out, 720, t + 0.05, 0.05, v * 0.45);
+  },
+
+  // dropdown/menu items, pluck
+  menu: (c, out, t, v) => note(c, out, 698.46, t, 0.13, v * 0.55, { partial: 2 }),
+
+  // radios/chips, boop pataas
+  select: (c, out, t, v) => note(c, out, 587.33, t, 0.11, v * 0.6, { glideTo: 659.25, partial: 2 }),
+
+  // close/back/cancel, slide pababa
+  close: (c, out, t, v) => note(c, out, 450, t, 0.11, v * 0.5, { glideTo: 300 }),
+
+  // delete/remove, thud
+  danger: (c, out, t, v) => {
+    note(c, out, 190, t, 0.14, v * 0.85, { glideTo: 120 });
+    note(c, out, 150, t + 0.09, 0.18, v * 0.7, { glideTo: 100 });
+  },
 
   on: (c, out, t, v) => {
     note(c, out, 466, t, 0.09, v * 0.7, { glideTo: 622 });
@@ -211,14 +259,20 @@ const RECIPES: Record<SfxName, Recipe> = {
   },
 };
 
-let lastTap = 0;
+const SOUND_NAMES = Object.keys(RECIPES) as SfxName[];
+const isSfxName = (value: string | undefined): value is SfxName =>
+  value !== undefined && (SOUND_NAMES as string[]).includes(value);
+
+// yung mga maiikling click sounds, para di mag-stack kapag mabilis ang tap
+const SHORT = new Set<SfxName>(['tap', 'nav', 'tab', 'settings', 'menu', 'select', 'close']);
+let lastShort = 0;
 
 export function playSfx(name: SfxName) {
   if (!prefs.enabled) return;
-  if (name === 'tap') {
+  if (SHORT.has(name)) {
     const now = performance.now();
-    if (now - lastTap < 60) return; // anti-spam para di mag-stack yung pops
-    lastTap = now;
+    if (now - lastShort < 60) return;
+    lastShort = now;
   }
   const c = getContext();
   if (!c || !output || c.state === 'closed') return;
@@ -231,6 +285,33 @@ export function playSfx(name: SfxName) {
 
 const CLICKABLE =
   'button, a[href], input[type="checkbox"], input[type="radio"], [role="tab"], [role="switch"], [role="menuitem"], [role="menuitemradio"], [role="radio"]';
+
+const PRIMARY_COLOR = /\bbg-(indigo|blue|violet|emerald|green)-(500|600|700)\b/;
+
+// hinuhulaan kung anong tunog base sa element. Pwede i-override: data-sfx="primary", data-sfx="none", o data-sfx-zone="settings" sa wrapper
+function soundFor(el: HTMLElement): SfxName | null {
+  const forced = el.closest<HTMLElement>('[data-sfx]')?.dataset.sfx;
+  if (forced === 'none') return null;
+  if (isSfxName(forced)) return forced;
+
+  const role = el.getAttribute('role');
+  const label = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().toLowerCase().slice(0, 40);
+  const href = el instanceof HTMLAnchorElement ? (el.getAttribute('href') ?? '') : '';
+
+  if (/\b(delete|remove|discard)\b/.test(label)) return 'danger';
+  if (/\b(close|back|cancel|dismiss)\b/.test(label)) return 'close';
+  if (el.closest('[data-sfx-zone="settings"]') || /setting/.test(label) || /setting/.test(href)) return 'settings';
+  if (role === 'tab') return 'tab';
+  if (role?.startsWith('menuitem')) return 'menu';
+  if (role === 'radio' || (el instanceof HTMLInputElement && el.type === 'radio') || el.hasAttribute('aria-pressed')) {
+    return 'select';
+  }
+  if (el instanceof HTMLAnchorElement || el.closest('nav, aside, [role="navigation"]')) return 'nav';
+  if (el.getAttribute('type') === 'submit' || (typeof el.className === 'string' && PRIMARY_COLOR.test(el.className))) {
+    return 'primary';
+  }
+  return 'tap';
+}
 
 // tawagin once sa app start; ibabalik nito yung cleanup function
 export function installGlobalSfx(): () => void {
@@ -251,7 +332,8 @@ export function installGlobalSfx(): () => void {
     } else if (isCheckbox) {
       playSfx(el.checked ? 'on' : 'off'); // flipped na yung checkbox pagdating ng click
     } else {
-      playSfx('tap');
+      const name = soundFor(el);
+      if (name) playSfx(name);
     }
   };
 
