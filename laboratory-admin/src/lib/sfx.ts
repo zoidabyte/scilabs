@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-// all this shi on Web Audio, walang audio files. Tutunog lang after ng first tap/keypress (rule ng browsers).
+// Lahat gawa sa Web Audio, walang audio files. Tutunog lang after ng first tap/keypress (rule ng browsers).
 
 export type SfxName = 'tap' | 'on' | 'off' | 'success' | 'error' | 'notify' | 'soft';
 export type SfxVolume = 'low' | 'medium' | 'high';
@@ -232,4 +232,36 @@ export function playSfx(name: SfxName) {
 const CLICKABLE =
   'button, a[href], input[type="checkbox"], input[type="radio"], [role="tab"], [role="switch"], [role="menuitem"], [role="menuitemradio"], [role="radio"]';
 
-// tawagin
+// tawagin once sa app start; ibabalik nito yung cleanup function
+export function installGlobalSfx(): () => void {
+  const wake = () => {
+    getContext();
+  };
+
+  const onClick = (event: MouseEvent) => {
+    const el = (event.target as Element | null)?.closest<HTMLElement>(CLICKABLE);
+    if (!el) return;
+    if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return;
+
+    const isSwitch = el.getAttribute('role') === 'switch';
+    const isCheckbox = el instanceof HTMLInputElement && el.type === 'checkbox';
+    if (isSwitch) {
+      // click muna bago mag-update ang UI, kaya yung kasalukuyang state ang iniiwan
+      playSfx(el.getAttribute('aria-checked') === 'true' ? 'off' : 'on');
+    } else if (isCheckbox) {
+      playSfx(el.checked ? 'on' : 'off'); // flipped na yung checkbox pagdating ng click
+    } else {
+      playSfx('tap');
+    }
+  };
+
+  window.addEventListener('pointerdown', wake, { once: true, capture: true });
+  window.addEventListener('keydown', wake, { once: true, capture: true });
+  document.addEventListener('click', onClick, true);
+
+  return () => {
+    window.removeEventListener('pointerdown', wake, { capture: true });
+    window.removeEventListener('keydown', wake, { capture: true });
+    document.removeEventListener('click', onClick, true);
+  };
+}
