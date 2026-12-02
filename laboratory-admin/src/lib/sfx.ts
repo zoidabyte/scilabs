@@ -1,15 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * Sound effects for the admin panel and the student page.
- *
- * Every sound is made on the spot with the browser's Web Audio API, so there are no audio files to download
- * and nothing to host. Sounds only play after the person has tapped or pressed a key on the page (browsers
- * require that), and the choice to turn them off is remembered on that device.
- *
- * The sounds are kept easy on the ears: pure sine tones in a low, warm range, a soft fade-in, a long gentle
- * fade-out, and a low-pass filter plus a light compressor on the whole output so nothing is ever sharp or loud.
- */
+// all this shi on Web Audio, walang audio files. Tutunog lang after ng first tap/keypress (rule ng browsers).
 
 export type SfxName = 'tap' | 'on' | 'off' | 'success' | 'error' | 'notify' | 'soft';
 export type SfxVolume = 'low' | 'medium' | 'high';
@@ -19,13 +10,11 @@ export interface SfxPrefs {
   volume: SfxVolume;
 }
 
-/** Change `enabled` to false if you would rather sounds start muted until someone turns them on. */
+// gusto mo muted by default? gawing false yung enabled
 const DEFAULT_PREFS: SfxPrefs = { enabled: true, volume: 'medium' };
 
 const STORAGE_KEY = 'lab-sfx-v1';
 const LOUDNESS: Record<SfxVolume, number> = { low: 0.03, medium: 0.06, high: 0.11 };
-
-/* ---------- Saved choices ---------- */
 
 function loadPrefs(): SfxPrefs {
   try {
@@ -51,7 +40,7 @@ export function setSfxPrefs(patch: Partial<SfxPrefs>) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
   } catch {
-    // Storage blocked: the choice still works until the page is closed.
+    // blocked ang storage, gagana pa rin hanggang ma-close yung tab
   }
   listeners.forEach((listener) => listener());
 }
@@ -63,26 +52,26 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-/** The saved sound settings, kept live so switches on screen update right away. */
 export const useSfxPrefs = () => useSyncExternalStore(subscribe, getSfxPrefs, getSfxPrefs);
-
-/* ---------- Sound making ---------- */
 
 let ctx: AudioContext | null = null;
 let output: AudioNode | null = null;
 
-/**
- * Everything is played through one shared output: a low-pass filter that rounds off any sharp highs,
- * then a gentle compressor that keeps overlapping notes from getting loud.
- */
+// low-pass para walang matinis + kaunting echo para creamy + compressor para di sumabog pag nag-overlap
 function buildOutput(c: AudioContext): AudioNode {
   const master = c.createGain();
-  master.gain.value = 1;
 
   const softener = c.createBiquadFilter();
   softener.type = 'lowpass';
-  softener.frequency.value = 2200;
+  softener.frequency.value = 2400;
   softener.Q.value = 0.4;
+
+  const echo = c.createDelay(0.5);
+  echo.delayTime.value = 0.13;
+  const echoSend = c.createGain();
+  echoSend.gain.value = 0.22;
+  const echoFeedback = c.createGain();
+  echoFeedback.gain.value = 0.3;
 
   const limiter = c.createDynamicsCompressor();
   limiter.threshold.value = -24;
@@ -92,6 +81,11 @@ function buildOutput(c: AudioContext): AudioNode {
   limiter.release.value = 0.2;
 
   master.connect(softener);
+  master.connect(echoSend);
+  echoSend.connect(echo);
+  echo.connect(echoFeedback);
+  echoFeedback.connect(echo);
+  echo.connect(softener);
   softener.connect(limiter);
   limiter.connect(c.destination);
   return master;
@@ -117,13 +111,11 @@ function getContext(): AudioContext | null {
 }
 
 interface NoteOptions {
-  /** Slide to this pitch over the length of the note (gives a soft "thock" or a gentle lean). */
   glideTo?: number;
-  /** Adds a faint, quickly fading overtone one octave up, so chimes sound like a soft bell. */
-  shimmer?: boolean;
+  partial?: number;
+  wobble?: { rate: number; depth: number };
 }
 
-/** One soft note: a gentle fade in and a long smooth fade out, so nothing clicks, pops or stings. */
 function note(
   c: AudioContext,
   out: AudioNode,
@@ -133,7 +125,7 @@ function note(
   peak: number,
   options: NoteOptions = {},
 ) {
-  const attack = Math.min(0.022, length * 0.4);
+  const attack = Math.min(0.02, length * 0.4);
   const level = Math.max(peak, 0.0002);
 
   const osc = c.createOscillator();
@@ -151,14 +143,25 @@ function note(
   osc.start(at);
   osc.stop(at + length + 0.05);
 
-  if (options.shimmer) {
+  if (options.wobble) {
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    lfo.frequency.value = options.wobble.rate;
+    depth.gain.value = options.wobble.depth;
+    lfo.connect(depth);
+    depth.connect(osc.frequency);
+    lfo.start(at);
+    lfo.stop(at + length + 0.05);
+  }
+
+  if (options.partial) {
     const over = c.createOscillator();
     const overGain = c.createGain();
     over.type = 'sine';
-    over.frequency.setValueAtTime(freq * 2, at);
+    over.frequency.setValueAtTime(freq * options.partial, at);
     overGain.gain.setValueAtTime(0.0001, at);
     overGain.gain.exponentialRampToValueAtTime(Math.max(level * 0.16, 0.0002), at + attack);
-    overGain.gain.exponentialRampToValueAtTime(0.0001, at + length * 0.55);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, at + length * 0.5);
     over.connect(overGain);
     overGain.connect(out);
     over.start(at);
@@ -169,49 +172,52 @@ function note(
 type Recipe = (c: AudioContext, out: AudioNode, t: number, v: number) => void;
 
 const RECIPES: Record<SfxName, Recipe> = {
-  // A very quiet, low "tick" that dips slightly in pitch, like a soft key press
-  tap: (c, out, t, v) => note(c, out, 320, t, 0.07, v * 0.45, { glideTo: 230 }),
-  // Two soft notes going up for "on" and down for "off"
+  // bubble pop, parang may tumalon na tubig sa screen
+  tap: (c, out, t, v) => note(c, out, 300, t, 0.07, v * 0.4, { glideTo: 480 }),
+
   on: (c, out, t, v) => {
-    note(c, out, 392, t, 0.12, v * 0.7);
-    note(c, out, 523.25, t + 0.07, 0.16, v * 0.7);
+    note(c, out, 466, t, 0.09, v * 0.7, { glideTo: 622 });
+    note(c, out, 740, t + 0.07, 0.15, v * 0.7, { partial: 2 });
   },
   off: (c, out, t, v) => {
-    note(c, out, 523.25, t, 0.12, v * 0.7);
-    note(c, out, 392, t + 0.07, 0.16, v * 0.7);
+    note(c, out, 622, t, 0.09, v * 0.7, { glideTo: 466 });
+    note(c, out, 392, t + 0.07, 0.15, v * 0.7);
   },
-  // A warm rising chord: sent, approved, saved
+
+  // level up vibes, sulit ang saved/approved
   success: (c, out, t, v) => {
-    note(c, out, 392, t, 0.28, v * 0.85, { shimmer: true });
-    note(c, out, 493.88, t + 0.1, 0.28, v * 0.85, { shimmer: true });
-    note(c, out, 587.33, t + 0.2, 0.42, v * 0.85, { shimmer: true });
+    [392, 523.25, 659.25, 783.99].forEach((f, i) => {
+      note(c, out, f, t + i * 0.075, i === 3 ? 0.45 : 0.2, v * 0.8, { partial: 2 });
+    });
   },
-  // Two low, rounded notes: something needs fixing (no buzz, just a gentle "uh-oh")
+
+  // bonk. di galit, medyo disappointed lang
   error: (c, out, t, v) => {
-    note(c, out, 220, t, 0.2, v * 0.9);
-    note(c, out, 164.81, t + 0.15, 0.32, v * 0.9);
+    note(c, out, 210, t, 0.18, v * 0.9, { glideTo: 150 });
+    note(c, out, 170, t + 0.14, 0.3, v * 0.9, { glideTo: 110, wobble: { rate: 6, depth: 6 } });
   },
-  // A friendly, soft bell-like chime: a new request arrived
+
+  // may bagong request, ting ting ting
   notify: (c, out, t, v) => {
-    note(c, out, 587.33, t, 0.3, v * 0.85, { shimmer: true });
-    note(c, out, 783.99, t + 0.16, 0.34, v * 0.85, { shimmer: true });
-    note(c, out, 987.77, t + 0.32, 0.55, v * 0.75, { shimmer: true });
+    note(c, out, 587.33, t, 0.3, v * 0.85, { partial: 2 });
+    note(c, out, 880, t + 0.13, 0.32, v * 0.85, { partial: 2 });
+    note(c, out, 1174.66, t + 0.26, 0.55, v * 0.75, { partial: 2 });
   },
-  // A gentle falling note: rejected, cancelled, closed
+
+  // rejected/cancelled, mahinang sad slide pababa
   soft: (c, out, t, v) => {
-    note(c, out, 349.23, t, 0.2, v * 0.8);
-    note(c, out, 293.66, t + 0.13, 0.3, v * 0.8);
+    note(c, out, 392, t, 0.2, v * 0.8, { glideTo: 330 });
+    note(c, out, 330, t + 0.14, 0.34, v * 0.8, { glideTo: 247 });
   },
 };
 
 let lastTap = 0;
 
-/** Plays a sound. Does nothing when sounds are off, so it is safe to call from anywhere. */
 export function playSfx(name: SfxName) {
   if (!prefs.enabled) return;
   if (name === 'tap') {
     const now = performance.now();
-    if (now - lastTap < 60) return; // never stack several ticks on top of each other
+    if (now - lastTap < 60) return; // anti-spam para di mag-stack yung pops
     lastTap = now;
   }
   const c = getContext();
@@ -223,46 +229,7 @@ export function playSfx(name: SfxName) {
   }
 }
 
-/* ---------- Sounds for every button, automatically ---------- */
-
 const CLICKABLE =
   'button, a[href], input[type="checkbox"], input[type="radio"], [role="tab"], [role="switch"], [role="menuitem"], [role="menuitemradio"], [role="radio"]';
 
-/**
- * Call once when the app starts. It does two things:
- *  - wakes the audio up on the first tap or key press (browsers keep it asleep until then)
- *  - plays a soft tick for every button, tab and menu item, and an on/off sound for switches and checkboxes
- * Returns a function that undoes it.
- */
-export function installGlobalSfx(): () => void {
-  const wake = () => {
-    getContext();
-  };
-
-  const onClick = (event: MouseEvent) => {
-    const el = (event.target as Element | null)?.closest<HTMLElement>(CLICKABLE);
-    if (!el) return;
-    if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return;
-
-    const isSwitch = el.getAttribute('role') === 'switch';
-    const isCheckbox = el instanceof HTMLInputElement && el.type === 'checkbox';
-    if (isSwitch) {
-      // The click comes before the screen updates, so the current state is the one being left
-      playSfx(el.getAttribute('aria-checked') === 'true' ? 'off' : 'on');
-    } else if (isCheckbox) {
-      playSfx(el.checked ? 'on' : 'off'); // checkboxes have already flipped by the time the click arrives
-    } else {
-      playSfx('tap');
-    }
-  };
-
-  window.addEventListener('pointerdown', wake, { once: true, capture: true });
-  window.addEventListener('keydown', wake, { once: true, capture: true });
-  document.addEventListener('click', onClick, true);
-
-  return () => {
-    window.removeEventListener('pointerdown', wake, { capture: true });
-    window.removeEventListener('keydown', wake, { capture: true });
-    document.removeEventListener('click', onClick, true);
-  };
-}
+// tawagin
