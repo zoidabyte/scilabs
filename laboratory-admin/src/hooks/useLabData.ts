@@ -4,6 +4,7 @@ import { onValue, push, ref, runTransaction, update } from 'firebase/database';
 import { db } from '../lib/firebase.ts';
 import { notifyDecision } from '../lib/notifyDecision';
 import { logAudit } from '../lib/audit';
+import { playSfx } from '../lib/sfx';
 import { useRealtimeList } from '../lib/useRealtimeList';
 import { describeItems, toHistoryRecord, toReservation } from '../student/logic';
 import type {
@@ -393,6 +394,9 @@ export function useLabData() {
         }${status === 'Rejected' && trimmed ? ` (reason: ${trimmed.slice(0, 120)})` : ''}`,
       });
 
+      if (status === 'Approved') playSfx('success');
+      else if (status === 'Rejected') playSfx('soft');
+
       // Saved: email the student. This never blocks or undoes the decision.
       if (status !== 'Pending') void notifyDecision(id);
     },
@@ -451,6 +455,7 @@ export function useLabData() {
           targetId: id,
           summary: `Marked ${id} as returned (${borrow.student.name})`,
         });
+        playSfx('success');
       } catch (err) {
         reportFailure(err, 'Could not mark that as returned. Check your connection and try again.');
       }

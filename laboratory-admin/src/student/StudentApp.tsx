@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Calendar, Package } from 'lucide-react';
+import { ClipboardList, Calendar, Package, Volume2, VolumeX } from 'lucide-react';
 import { LoadingBadge, StudentSkeleton, useMinimumLoading } from '../components/LoadingUI';
+import { installGlobalSfx, setSfxPrefs, useSfxPrefs } from '../lib/sfx';
 import { BorrowTab } from './BorrowTab';
 import { MyRequestsTab } from './MyRequestsTab';
 import { ReserveTab } from './ReserveTab';
@@ -24,6 +25,7 @@ export default function StudentApp() {
   const basket = useBasket();
   const [tab, setTab] = useState<Tab>('borrow');
   const [profile, setProfile] = useState<StudentProfile>(loadProfile);
+  const sound = useSfxPrefs();
 
   // True while the equipment list / requests are still coming in from the database
   const loading = useMinimumLoading(data.loading);
@@ -31,6 +33,9 @@ export default function StudentApp() {
   useEffect(() => {
     document.title = 'Student · Pascian Laboratories';
   }, []);
+
+  // Soft sounds for buttons and tabs (can be turned off with the speaker button in the header)
+  useEffect(() => installGlobalSfx(), []);
 
   // Remember name, grade and section on this phone
   useEffect(() => {
@@ -71,7 +76,18 @@ export default function StudentApp() {
           height={32}
           className="h-8 w-8 shrink-0 object-contain"
         />
-        <p className="text-base font-semibold text-slate-900 dark:text-white">Pascian Laboratories</p>
+        <p className="min-w-0 flex-1 truncate text-base font-semibold text-slate-900 dark:text-white">
+          Pascian Laboratories
+        </p>
+        <button
+          type="button"
+          aria-pressed={sound.enabled}
+          aria-label={sound.enabled ? 'Sound effects on. Tap to mute' : 'Sound effects off. Tap to turn on'}
+          onClick={() => setSfxPrefs({ enabled: !sound.enabled })}
+          className="-mr-2 grid size-11 shrink-0 place-items-center rounded-xl text-slate-600 outline-none transition-colors hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          {sound.enabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
+        </button>
       </header>
 
       {/* All three screens stay mounted, so switching tabs never loses what you typed.

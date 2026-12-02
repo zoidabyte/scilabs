@@ -6,6 +6,7 @@ import { isPermissionDenied } from '../../lib/errors';
 import { AdminsSection } from '../settings/AdminsSection';
 import { AuditSection } from '../settings/AuditSection';
 import { BookingSection } from '../settings/BookingSection';
+import { SoundSection } from '../settings/SoundSection';
 
 interface SettingsProps {
   theme: 'light' | 'dark';
@@ -399,6 +400,8 @@ export const Settings: React.FC<SettingsProps> = ({ theme, setTheme, userEmail, 
                 </button>
               </div>
             </section>
+
+            <SoundSection />
           </div>
         )}
 

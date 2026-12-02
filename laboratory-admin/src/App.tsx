@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { Apparatus } from './components/pages/Apparatus';
@@ -18,6 +18,7 @@ import {
 } from './components/LoadingUI';
 import { isPermissionDenied } from './lib/errors';
 import { firebaseReady, missingFirebaseEnv } from './lib/firebase.ts';
+import { installGlobalSfx, playSfx } from './lib/sfx';
 import { signOutUser } from './hooks/useAdminSession';
 import { useLabData } from './hooks/useLabData';
 import type { NavPage } from './types';
@@ -54,6 +55,23 @@ function AdminApp({ user }: { user: User }) {
 
   // Keeps the skeleton visible for at least 2 seconds, so it doesn't just flash
   const showLoading = useMinimumLoading(loading);
+
+  // Soft sounds for buttons, tabs and switches (turn them off under Settings)
+  useEffect(() => installGlobalSfx(), []);
+
+  // A chime when a new request arrives while this page is open
+  const pendingCount = history.filter((h) => h.status === 'Pending').length;
+  const lastPending = useRef<number | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    if (lastPending.current !== null && pendingCount > lastPending.current) playSfx('notify');
+    lastPending.current = pendingCount;
+  }, [pendingCount, loading]);
+
+  // A low sound when something couldn't be saved
+  useEffect(() => {
+    if (writeError) playSfx('error');
+  }, [writeError]);
 
   // Number bubbles in the sidebar: requests waiting for an answer
   const badges: Partial<Record<NavPage, number>> = {

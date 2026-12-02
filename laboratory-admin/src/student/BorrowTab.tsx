@@ -15,6 +15,7 @@ import { useBookingSettings } from '../lib/bookingSettings';
 import { EmailField } from './EmailField';
 import { db } from './firebase';
 import { isValidEmail, loadEmail } from './notify';
+import { playSfx } from '../lib/sfx';
 import { PolicyAgreement, POLICY_CHECKBOX_ID } from './PolicyAgreement';
 import { policyAcceptance } from './policy';
 import type { BorrowRequest, RequestedItem, StudentProfile } from './types';
@@ -140,25 +141,33 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
     setAttempted(true);
     if (Object.keys(errors).length > 0) {
       focusFirstError('borrow', errors);
+      playSfx('error');
       return;
     }
     if (neededOnError) {
       document.getElementById('borrow-needed-on')?.focus();
+      playSfx('error');
       return;
     }
     if (returnByError) {
       document.getElementById('borrow-return-by')?.focus();
+      playSfx('error');
       return;
     }
     if (!isValidEmail(loadEmail())) {
       document.getElementById('borrow-email')?.focus();
+      playSfx('error');
       return;
     }
     if (!agreed) {
       document.getElementById(POLICY_CHECKBOX_ID)?.focus();
+      playSfx('error');
       return;
     }
-    if (basketItems.length === 0) return;
+    if (basketItems.length === 0) {
+      playSfx('error');
+      return;
+    }
 
     const student: StudentProfile = {
       name: profile.name.trim(),
@@ -178,6 +187,7 @@ export const BorrowTab: React.FC<BorrowTabProps> = ({
       policyAccepted: policyAcceptance(),
     };
     onSubmit(request, student);
+    playSfx('success');
     setSubmitted(request);
     setView('done');
   };

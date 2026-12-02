@@ -14,6 +14,7 @@ import {
   type DetailsInput,
   type Interval,
 } from './logic';
+import { playSfx } from '../lib/sfx';
 import { LAB_POLICY_CHECKBOX_ID, PolicyAgreement } from './PolicyAgreement';
 import { policyAcceptance } from './policy';
 import type { LabRequest, RequestedItem, StudentProfile } from './types';
@@ -402,23 +403,28 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
     setAttempted(true);
     if (Object.keys(errors).length > 0) {
       focusFirstError('reserve', errors);
+      playSfx('error');
       return;
     }
     const firstBad = extras.find((x) => extraMissing(x));
     if (firstBad) {
       document.getElementById(`reserve-extra-${firstBad.key}-${extraMissing(firstBad)}`)?.focus();
+      playSfx('error');
       return;
     }
     if (!isValidEmail(loadEmail())) {
       document.getElementById('reserve-email')?.focus();
+      playSfx('error');
       return;
     }
     if (!agreed) {
       document.getElementById(LAB_POLICY_CHECKBOX_ID)?.focus();
+      playSfx('error');
       return;
     }
     if (!lab || !chosen) {
       setStep('when');
+      playSfx('error');
       return;
     }
     const student: StudentProfile = {
@@ -447,6 +453,7 @@ export const ReserveTab: React.FC<ReserveTabProps> = ({
       policyAccepted: policyAcceptance('lab'),
     };
     onSubmit(request, student);
+    playSfx('success');
     setSubmitted(request);
     setStep('done');
   };
