@@ -22,6 +22,7 @@ import { installGlobalSfx, playSfx } from './lib/sfx';
 import { signOutUser } from './hooks/useAdminSession';
 import { useLabData } from './hooks/useLabData';
 import type { NavPage } from './types';
+import { Analytics } from "@vercel/analytics/react";
 
 function AdminApp({ user }: { user: User }) {
   const [activePage, setActivePage] = useState<NavPage>('apparatus');
