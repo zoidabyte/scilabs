@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
+import { Analytics } from '@vercel/analytics/react';
 import './index.css';
 
 // Students scan a QR code that opens /student. Each side loads only its own code, so a
@@ -19,5 +20,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     >
       <Root />
     </Suspense>
+    <Analytics />
   </React.StrictMode>,
 );
